@@ -510,7 +510,7 @@ private struct MiniPreviewView: View {
 
             Button(action: copyURL) {
                 Image(systemName: model.copiedURL ? "checkmark" : "doc.on.doc")
-                    .foregroundStyle(model.copiedURL ? .green : .secondary)
+                    .foregroundStyle(model.copiedURL ? Color.green : Color.secondary)
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
@@ -528,7 +528,7 @@ private struct MiniPreviewView: View {
         HStack(spacing: 6) {
             Image(systemName: model.isSecure ? "lock.fill" : "globe")
                 .font(.caption)
-                .foregroundStyle(model.isSecure ? .secondary : .orange)
+                .foregroundStyle(model.isSecure ? Color.secondary : Color.orange)
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.displayTitle)
                     .font(.callout.weight(.medium))

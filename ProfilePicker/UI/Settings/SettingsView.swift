@@ -7,7 +7,7 @@ struct SettingsView: View {
     @State private var section: Section? = .general
 
     enum Section: String, CaseIterable, Identifiable {
-        case general, browsers, urlPlugins, rules
+        case general, browsers, urlPlugins, miniPreview, rules
         var id: Self { self }
 
         var title: String {
@@ -15,6 +15,7 @@ struct SettingsView: View {
             case .general: "General"
             case .browsers: "Browsers & Apps"
             case .urlPlugins: "URL Plugins"
+            case .miniPreview: "Mini-preview"
             case .rules: "Rules"
             }
         }
@@ -24,6 +25,7 @@ struct SettingsView: View {
             case .general: "gearshape"
             case .browsers: "globe"
             case .urlPlugins: "wand.and.stars"
+            case .miniPreview: "eye"
             case .rules: "arrow.triangle.branch"
             }
         }
@@ -40,6 +42,7 @@ struct SettingsView: View {
             case .general: GeneralSettingsView(state: state)
             case .browsers: BrowsersSettingsView(state: state)
             case .urlPlugins: URLTransformsSettingsView(state: state)
+            case .miniPreview: MiniPreviewSettingsView(state: state)
             case .rules: RulesSettingsView(state: state)
             }
         }
@@ -61,6 +64,12 @@ struct ActionPicker: View {
                     selection = .showPicker
                 } label: {
                     Text("Show the picker")
+                }
+
+                Button {
+                    selection = .miniPreview
+                } label: {
+                    Label("Mini-preview", systemImage: "eye")
                 }
 
                 ForEach(catalog.browsers) { browser in
@@ -120,6 +129,8 @@ struct ActionPicker: View {
         switch selection {
         case .showPicker:
             Text("Show the picker")
+        case .miniPreview:
+            Label("Mini-preview", systemImage: "eye")
         case .open(let target):
             let missing = !catalog.isInstalled(target.bundleID)
             let name = catalog.displayName(for: target)
@@ -147,10 +158,11 @@ struct ActionPicker: View {
 }
 
 extension AppState {
-    /// Short description of an action, e.g. "Brave Browser — work" or "Zoom".
+    /// Short description of an action, e.g. "Brave Browser — work", "Zoom", or "Mini-preview".
     func describe(_ action: LinkAction) -> String {
         switch action {
         case .showPicker: "Show the picker"
+        case .miniPreview: "Mini-preview"
         case .open(let target): catalog.displayName(for: target)
         }
     }

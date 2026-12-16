@@ -36,6 +36,17 @@ import Testing
             .stripTracking,
             URLTransform(name: "Unwrap", summary: "Unwrap Google redirects", isEnabled: false, script: URLTransform.unwrapRedirectTemplateScript),
         ]
+        config.miniPreview = MiniPreviewSettings(
+            width: 820,
+            height: 600,
+            position: .lastPosition,
+            floatOnTop: true,
+            ephemeralSession: true,
+            javaScriptEnabled: false,
+            closeOnOpenInBrowser: true,
+            closeOnFocusLoss: true,
+            preferredTarget: Target(bundleID: "com.brave.Browser", profile: "Profile 1")
+        )
         config.showMenuBarIcon = false
         config.systemBrowserID = "com.apple.Safari"
         return config
@@ -53,6 +64,7 @@ import Testing
         #expect(snapshot.rules == config.rules)
         #expect(snapshot.urlTransforms == config.urlTransforms)
         #expect(snapshot.fallback == config.fallback)
+        #expect(snapshot.miniPreview == config.miniPreview)
         #expect(Set(snapshot.hiddenTargets) == config.hiddenTargets)
         #expect(snapshot.customApps == config.customApps)
         #expect(snapshot.showMenuBarIcon == false)

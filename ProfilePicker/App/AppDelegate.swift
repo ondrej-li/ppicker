@@ -11,7 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     let state = AppState()
-    private lazy var picker = PickerController(state: state)
+    private lazy var picker = PickerController(state: state) { [weak self] request in
+        self?.miniPreview.show(request)
+    }
+    private lazy var miniPreview = MiniPreviewController(state: state) { [weak self] request in
+        self?.picker.show(request)
+    }
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var receivedLinkAtLaunch = false
@@ -129,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch decision.action {
         case .showPicker:
             picker.show(effectiveRequest)
+        case .miniPreview:
+            miniPreview.show(effectiveRequest)
         case .open(let target):
             Task {
                 do {
@@ -138,6 +145,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }
+    }
+
+    func showMiniPreview(_ request: LinkRequest) {
+        miniPreview.show(request)
     }
 
     // MARK: - Menu bar item

@@ -45,7 +45,8 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("When no rule matches")
             } footer: {
-                Text("Choose a browser, profile or application, or show the picker. "
+                Text("Choose a browser, profile or application, open in Mini-preview, or show the picker. "
+                     + "Configure Mini-preview size and behavior in the Mini-preview tab. "
                      + "Hold ⌥ Option while clicking a link to always show the picker.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

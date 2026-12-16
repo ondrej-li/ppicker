@@ -312,10 +312,32 @@ import Testing
             .stripTracking,
             URLTransform(name: "Old Reddit", summary: "Use old.reddit.com", isEnabled: true, script: URLTransform.rewriteHostTemplateScript),
         ]
+        config.miniPreview = MiniPreviewSettings(
+            width: 760,
+            height: 560,
+            position: .screenCenter,
+            floatOnTop: false,
+            ephemeralSession: false,
+            javaScriptEnabled: true,
+            closeOnOpenInBrowser: false,
+            closeOnFocusLoss: true,
+            preferredTarget: Target(bundleID: "com.apple.Safari")
+        )
         let decoded = try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(config))
         #expect(decoded == config)
         #expect(decoded.usesLocationRules)
         #expect(decoded.hasScheduleRules)
+    }
+
+    @Test func miniPreviewActionAndDimensionClamping() throws {
+        var config = Config()
+        config.fallback = .miniPreview
+        let decision = RuleEngine.decide(url: URL(string: "https://example.com")!, sourceBundleID: nil, config: config)
+        #expect(decision.action == .miniPreview)
+
+        let clamped = MiniPreviewSettings(width: 50, height: 9999)
+        #expect(clamped.width == MiniPreviewSettings.minWidth)
+        #expect(clamped.height == MiniPreviewSettings.maxHeight)
     }
 
     @Test func missingKeysUseDefaults() throws {

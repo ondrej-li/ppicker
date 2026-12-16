@@ -20,8 +20,8 @@ Profile Picker is a small macOS app that you set as your default browser. When y
 - Works with Chromium browsers' profiles (Chrome, Brave, Edge, Vivaldi, Chromium), any other browser (Safari, Firefox, …), and any other installed macOS application (Zoom, Figma, Spotify, Slack, …).
 - **URL manipulation plugins** run in a sandboxed JavaScript (`JavaScriptCore`) runtime — ships with built-in **Strip Tracking**, **Upgrade HTTP to HTTPS**, and **Unwrap Redirects** plugins, supports custom JavaScript plugins globally, and lets you attach shared or inline custom JavaScript URL mutators **per rule** (applied only when that rule matches).
 - Rules match on the **app the link was clicked in**, the **host**, the **URL** (`*` wildcards or **regular expressions**), a **time schedule** (e.g. working days 09:00–17:00, weekends, or overnight windows), or your **location** (within or outside a radius).
-- When no rule matches: show the picker, open a specific profile, open a browser normally, or open another application.
-- The picker is keyboard friendly: `1`–`9` to choose, arrows and Return, `⌘C` to copy the link, Esc to cancel. Hold **⌥ Option** while clicking a link to always get the picker.
+- When no rule matches (or for any individual rule): show the picker, open in **Mini-preview** (a lightweight built-in browser window with configurable size/position/privacy and one-click hand-off to any full browser or profile), open a specific profile, open a browser normally, or open another application.
+- The picker is keyboard friendly: `1`–`9` to choose, arrows and Return, `⌘P` for Mini-preview, `⌘C` to copy the link, Esc to cancel. Hold **⌥ Option** while clicking a link to always get the picker.
 - "Always for github.com" (and similar) in the picker creates a rule for you.
 - Export and import rules and settings as a JSON file, to move them between Macs or keep a backup.
 - Native SwiftUI + AppKit, Liquid Glass, macOS 26 or later. No network access, no analytics.
@@ -144,7 +144,8 @@ create the app record (required before the first upload).
 | `ProfilePicker/Core/DirectAccess.swift` | Direct profile reading and launching for unsandboxed developer builds |
 | `ProfilePicker/Core/Launcher.swift` | Opens a link in a browser/profile; resolves the app a link came from |
 | `ProfilePicker/UI/Picker.swift` | The floating picker panel |
-| `ProfilePicker/UI/Settings/` | Settings window: General, Browsers, Rules |
+| `ProfilePicker/UI/MiniPreview.swift` | Lightweight WKWebView mini-preview window with full-browser hand-off |
+| `ProfilePicker/UI/Settings/` | Settings window: General, Browsers & Apps, URL Plugins, Mini-preview, Rules |
 | `ProfilePicker/Assets.xcassets` | App icon and menu bar icon |
 | `ProfilePicker/PrivacyInfo.xcprivacy` | Privacy manifest |
 | `scripts/make-icon.swift` | Redraws the icon artwork into the asset catalogue and `AppStore/` |

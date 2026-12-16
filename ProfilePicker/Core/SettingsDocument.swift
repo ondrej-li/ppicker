@@ -8,6 +8,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     var rules: [Rule]
     var urlTransforms: [URLTransform]
     var fallback: LinkAction
+    var miniPreview: MiniPreviewSettings
     var hiddenTargets: [Target]
     var customApps: [String]
     var showMenuBarIcon: Bool
@@ -16,6 +17,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         rules = config.rules
         urlTransforms = config.urlTransforms
         fallback = config.fallback
+        miniPreview = config.miniPreview
         hiddenTargets = config.hiddenTargets.sorted {
             if $0.bundleID != $1.bundleID { return $0.bundleID < $1.bundleID }
             return ($0.profile ?? "") < ($1.profile ?? "")
@@ -28,6 +30,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         rules: [Rule] = [],
         urlTransforms: [URLTransform] = URLTransform.defaults,
         fallback: LinkAction = .showPicker,
+        miniPreview: MiniPreviewSettings = MiniPreviewSettings(),
         hiddenTargets: [Target] = [],
         customApps: [String] = [],
         showMenuBarIcon: Bool = true
@@ -35,6 +38,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         self.rules = rules
         self.urlTransforms = urlTransforms
         self.fallback = fallback
+        self.miniPreview = miniPreview
         self.hiddenTargets = hiddenTargets
         self.customApps = customApps
         self.showMenuBarIcon = showMenuBarIcon
@@ -45,6 +49,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
         urlTransforms = try c.decodeIfPresent([URLTransform].self, forKey: .urlTransforms) ?? URLTransform.defaults
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
+        miniPreview = try c.decodeIfPresent(MiniPreviewSettings.self, forKey: .miniPreview) ?? MiniPreviewSettings()
         hiddenTargets = try c.decodeIfPresent([Target].self, forKey: .hiddenTargets) ?? []
         customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? true
@@ -52,6 +57,9 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 
     func validate() throws {
         if case .open(let target) = fallback, Self.isBlank(target) {
+            throw SettingsDocumentError.invalidTarget
+        }
+        if let target = miniPreview.preferredTarget, Self.isBlank(target) {
             throw SettingsDocumentError.invalidTarget
         }
         for rule in rules {
@@ -81,6 +89,11 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         }
         result.rules = rules.map { Self.imported($0, pluginIDMap: pluginIDMap) }
         result.fallback = Self.normalized(fallback)
+        var preview = miniPreview
+        preview.width = MiniPreviewSettings.clampWidth(preview.width)
+        preview.height = MiniPreviewSettings.clampHeight(preview.height)
+        preview.preferredTarget = preview.preferredTarget.map(Self.normalized)
+        result.miniPreview = preview
         result.hiddenTargets = Set(hiddenTargets.map { Self.normalized($0) })
         result.customApps = Self.normalizedApps(customApps)
         result.showMenuBarIcon = showMenuBarIcon
@@ -148,6 +161,8 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         switch action {
         case .showPicker:
             return .showPicker
+        case .miniPreview:
+            return .miniPreview
         case .open(let target):
             return .open(target: normalized(target))
         }
@@ -168,7 +183,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 /// future version instead of silently dropping fields it does not understand.
 nonisolated struct SettingsDocument: Codable, Equatable, Sendable {
     static let format = "cz.ondralinek.ppicker.settings"
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     var format: String
     var version: Int

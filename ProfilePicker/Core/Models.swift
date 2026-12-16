@@ -17,7 +17,88 @@ nonisolated struct Target: Codable, Hashable, Sendable {
 /// What to do with a link.
 nonisolated enum LinkAction: Codable, Hashable, Sendable {
     case showPicker
+    case miniPreview
     case open(target: Target)
+}
+
+/// Configuration for the built-in mini-preview browser window.
+nonisolated struct MiniPreviewSettings: Codable, Equatable, Hashable, Sendable {
+    enum Position: String, Codable, CaseIterable, Sendable {
+        case nearMouse
+        case screenCenter
+        case lastPosition
+    }
+
+    static let minWidth: Double = 360
+    static let maxWidth: Double = 1800
+    static let minHeight: Double = 280
+    static let maxHeight: Double = 1400
+
+    /// Window width in points.
+    var width: Double = 900
+    /// Window height in points.
+    var height: Double = 640
+    /// Where the mini-preview window opens.
+    var position: Position = .nearMouse
+    /// Keep the mini-preview floating above normal windows.
+    var floatOnTop: Bool = true
+    /// Use a non-persistent (private) web session without saving cookies or history.
+    var ephemeralSession: Bool = true
+    /// Enable JavaScript inside the mini-preview.
+    var javaScriptEnabled: Bool = true
+    /// Close the mini-preview automatically after handing the link off to a full browser/app.
+    var closeOnOpenInBrowser: Bool = true
+    /// Close the mini-preview when clicking outside it.
+    var closeOnFocusLoss: Bool = false
+    /// Preferred target for the one-click "Open in…" button (`nil` uses the system browser).
+    var preferredTarget: Target?
+
+    init() {}
+
+    init(
+        width: Double = 900,
+        height: Double = 640,
+        position: Position = .nearMouse,
+        floatOnTop: Bool = true,
+        ephemeralSession: Bool = true,
+        javaScriptEnabled: Bool = true,
+        closeOnOpenInBrowser: Bool = true,
+        closeOnFocusLoss: Bool = false,
+        preferredTarget: Target? = nil
+    ) {
+        self.width = Self.clampWidth(width)
+        self.height = Self.clampHeight(height)
+        self.position = position
+        self.floatOnTop = floatOnTop
+        self.ephemeralSession = ephemeralSession
+        self.javaScriptEnabled = javaScriptEnabled
+        self.closeOnOpenInBrowser = closeOnOpenInBrowser
+        self.closeOnFocusLoss = closeOnFocusLoss
+        self.preferredTarget = preferredTarget
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        width = Self.clampWidth(try c.decodeIfPresent(Double.self, forKey: .width) ?? 900)
+        height = Self.clampHeight(try c.decodeIfPresent(Double.self, forKey: .height) ?? 640)
+        position = try c.decodeIfPresent(Position.self, forKey: .position) ?? .nearMouse
+        floatOnTop = try c.decodeIfPresent(Bool.self, forKey: .floatOnTop) ?? true
+        ephemeralSession = try c.decodeIfPresent(Bool.self, forKey: .ephemeralSession) ?? true
+        javaScriptEnabled = try c.decodeIfPresent(Bool.self, forKey: .javaScriptEnabled) ?? true
+        closeOnOpenInBrowser = try c.decodeIfPresent(Bool.self, forKey: .closeOnOpenInBrowser) ?? true
+        closeOnFocusLoss = try c.decodeIfPresent(Bool.self, forKey: .closeOnFocusLoss) ?? false
+        preferredTarget = try c.decodeIfPresent(Target.self, forKey: .preferredTarget)
+    }
+
+    static func clampWidth(_ value: Double) -> Double {
+        guard value.isFinite else { return 900 }
+        return min(max(value, minWidth), maxWidth)
+    }
+
+    static func clampHeight(_ value: Double) -> Double {
+        guard value.isFinite else { return 640 }
+        return min(max(value, minHeight), maxHeight)
+    }
 }
 
 /// Day of the week, matching `Calendar.Component.weekday` (Sunday = 1 … Saturday = 7).
@@ -675,6 +756,8 @@ nonisolated struct Config: Codable, Equatable, Sendable {
     var dismissedBuiltInTransforms: Set<String> = []
     /// What happens when no rule matches.
     var fallback: LinkAction = .showPicker
+    /// Settings for the built-in mini-preview browser window.
+    var miniPreview: MiniPreviewSettings = MiniPreviewSettings()
     /// Browsers, profiles or apps not shown in the picker.
     var hiddenTargets: Set<Target> = []
     /// Additional non-browser applications (bundle IDs) shown in the picker and target menus.
@@ -691,6 +774,7 @@ nonisolated struct Config: Codable, Equatable, Sendable {
         urlTransforms = try c.decodeIfPresent([URLTransform].self, forKey: .urlTransforms) ?? URLTransform.defaults
         dismissedBuiltInTransforms = try c.decodeIfPresent(Set<String>.self, forKey: .dismissedBuiltInTransforms) ?? []
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
+        miniPreview = try c.decodeIfPresent(MiniPreviewSettings.self, forKey: .miniPreview) ?? MiniPreviewSettings()
         hiddenTargets = try c.decodeIfPresent(Set<Target>.self, forKey: .hiddenTargets) ?? []
         customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []
         systemBrowserID = try c.decodeIfPresent(String.self, forKey: .systemBrowserID)

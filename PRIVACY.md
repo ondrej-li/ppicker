@@ -10,7 +10,7 @@ designed to work without an account and without sending anything anywhere.
 **Nothing.** Profile Picker does not collect, transmit, sell or share any personal data.
 
 - No analytics, telemetry, advertising or crash-reporting SDKs.
-- No network connections are made by the app.
+- Profile Picker itself makes no background or telemetry network requests. Network connections are only made to load a web page you click if you choose to open it in the optional **Mini-preview** window (which uses an ephemeral, private web session by default so cookies and history are not stored).
 - No account, sign-in, email address or device identifier is requested.
 
 ## What is stored on your Mac

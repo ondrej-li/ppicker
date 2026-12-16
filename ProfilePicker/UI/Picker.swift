@@ -46,11 +46,13 @@ final class PickerPanel: NSPanel {
 
 final class PickerController: NSObject, NSWindowDelegate {
     private let state: AppState
+    private let openMiniPreview: (LinkRequest) -> Void
     private let model = PickerModel()
     private var panel: PickerPanel?
 
-    init(state: AppState) {
+    init(state: AppState, openMiniPreview: @escaping (LinkRequest) -> Void = { _ in }) {
         self.state = state
+        self.openMiniPreview = openMiniPreview
     }
 
     func show(_ request: LinkRequest) {
@@ -160,7 +162,8 @@ final class PickerController: NSObject, NSWindowDelegate {
             model: model,
             catalog: state.catalog,
             choose: { [weak self] index in self?.choose(index) },
-            copyLink: { [weak self] in self?.copyLink() }
+            copyLink: { [weak self] in self?.copyLink() },
+            previewLink: { [weak self] in self?.previewLink() }
         )
         let hosting = NSHostingView(rootView: view)
         hosting.sizingOptions = [.intrinsicContentSize]
@@ -187,6 +190,7 @@ final class PickerController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.command) {
             if event.charactersIgnoringModifiers == "c" { copyLink(); return true }
+            if event.charactersIgnoringModifiers == "p" { previewLink(); return true }
             return false
         }
         switch event.keyCode {
@@ -227,6 +231,12 @@ final class PickerController: NSObject, NSWindowDelegate {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
         dismiss()
+    }
+
+    private func previewLink() {
+        guard let request = model.request else { return }
+        dismiss()
+        openMiniPreview(request)
     }
 
     private func rememberIfAsked(_ target: Target) {
@@ -270,6 +280,7 @@ struct PickerView: View {
     let catalog: BrowserCatalog
     let choose: (Int) -> Void
     let copyLink: () -> Void
+    let previewLink: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -347,6 +358,15 @@ struct PickerView: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 0)
+            Image(systemName: "eye")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .contentShape(.rect)
+                .onTapGesture(perform: previewLink)
+                .help("Mini-preview (⌘P)")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Mini-preview")
             Image(systemName: "doc.on.doc")
                 .font(.body)
                 .foregroundStyle(.secondary)

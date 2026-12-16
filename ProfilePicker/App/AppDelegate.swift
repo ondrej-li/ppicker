@@ -11,10 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     let state = AppState()
-    private lazy var picker = PickerController(state: state) { [weak self] request in
+    private lazy var picker: PickerController = PickerController(state: state) { [weak self] request in
         self?.miniPreview.show(request)
     }
-    private lazy var miniPreview = MiniPreviewController(state: state) { [weak self] request in
+    private lazy var miniPreview: MiniPreviewController = MiniPreviewController(state: state) { [weak self] request in
         self?.picker.show(request)
     }
     private var statusItem: NSStatusItem?

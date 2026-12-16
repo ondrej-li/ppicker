@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RulesSettingsView: View {
     @Bindable var state: AppState
@@ -8,6 +9,13 @@ struct RulesSettingsView: View {
     @State private var isNewRule = false
     @State private var testURL = ""
     @State private var testSource: String?
+    @State private var useCustomTestDate = false
+    @State private var testDate = Date()
+    @State private var showingTimePopover = false
+    @State private var useCustomTestLocation = false
+    @State private var testLatitude = ""
+    @State private var testLongitude = ""
+    @State private var showingLocationPopover = false
 
     var body: some View {
         // A finite frame keeps the List from claiming an enormous ideal height; without it the
@@ -71,8 +79,16 @@ struct RulesSettingsView: View {
                         }
                         GridRow {
                             Text("Clicked in")
-                            SourceAppField(title: nil, bundleID: $testSource, catalog: state.catalog, allowsAny: true)
-                                .fixedSize()
+                            HStack(spacing: 8) {
+                                SourceAppField(title: nil, bundleID: $testSource, catalog: state.catalog, allowsAny: true)
+                                    .fixedSize()
+                                if state.config.hasScheduleRules {
+                                    testTimeButton
+                                }
+                                if state.config.hasLocationRules {
+                                    testLocationButton
+                                }
+                            }
                         }
                         GridRow {
                             Text("Result")
@@ -98,11 +114,150 @@ struct RulesSettingsView: View {
         }
     }
 
+    private var testContext: RuleContext {
+        let date = useCustomTestDate ? testDate : Date()
+        let location: GeoCoordinate?
+        if useCustomTestLocation {
+            if let lat = parseCoordinate(testLatitude),
+               let lon = parseCoordinate(testLongitude) {
+                let coord = GeoCoordinate(latitude: lat, longitude: lon)
+                location = coord.isValid ? coord : nil
+            } else {
+                location = nil
+            }
+        } else {
+            location = state.locationMonitor.currentLocation
+        }
+        return RuleContext(date: date, calendar: .current, location: location)
+    }
+
+    private var testTimeButton: some View {
+        Button {
+            showingTimePopover.toggle()
+        } label: {
+            Label(
+                useCustomTestDate ? Self.shortDateFormatter.string(from: testDate) : "Now",
+                systemImage: "clock"
+            )
+        }
+        .controlSize(.small)
+        .popover(isPresented: $showingTimePopover) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Test at custom time", isOn: $useCustomTestDate)
+                DatePicker("Time", selection: $testDate, displayedComponents: [.date, .hourAndMinute])
+                    .labelsHidden()
+                    .disabled(!useCustomTestDate)
+                HStack(spacing: 6) {
+                    Button("Weekday 10:00") {
+                        setTestTime(weekday: .wednesday, hour: 10, minute: 0)
+                    }
+                    Button("Evening 20:00") {
+                        setTestTime(weekday: .wednesday, hour: 20, minute: 0)
+                    }
+                    Button("Weekend 14:00") {
+                        setTestTime(weekday: .saturday, hour: 14, minute: 0)
+                    }
+                }
+                .controlSize(.small)
+            }
+            .padding(12)
+            .frame(width: 280)
+        }
+    }
+
+    private var testLocationButton: some View {
+        let label: String
+        if useCustomTestLocation {
+            label = "Custom location"
+        } else if state.locationMonitor.currentLocation != nil {
+            label = "Current location"
+        } else {
+            label = "No location"
+        }
+        return Button {
+            showingLocationPopover.toggle()
+        } label: {
+            Label(label, systemImage: "location")
+        }
+        .controlSize(.small)
+        .popover(isPresented: $showingLocationPopover) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Test at custom coordinates", isOn: $useCustomTestLocation)
+                HStack(spacing: 8) {
+                    TextField("Lat", text: $testLatitude, prompt: Text("50.0755"))
+                        .frame(width: 100)
+                    TextField("Lon", text: $testLongitude, prompt: Text("14.4378"))
+                        .frame(width: 100)
+                }
+                .disabled(!useCustomTestLocation)
+
+                let presets = savedRuleLocations
+                if !presets.isEmpty {
+                    Divider()
+                    Text("Use coordinates from a rule:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(presets.enumerated()), id: \.offset) { _, region in
+                        if let coord = region.coordinate {
+                            Button(region.name.isEmpty ? String(format: "%.4f, %.4f", coord.latitude, coord.longitude) : region.name) {
+                                useCustomTestLocation = true
+                                testLatitude = String(format: "%.6f", coord.latitude)
+                                testLongitude = String(format: "%.6f", coord.longitude)
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .frame(width: 240)
+        }
+    }
+
+    private var savedRuleLocations: [LocationRegion] {
+        var seen = Set<GeoCoordinate>()
+        var result: [LocationRegion] = []
+        for rule in state.config.rules {
+            for condition in rule.conditions where condition.field == .location {
+                guard let region = condition.location,
+                      let coord = region.coordinate,
+                      region.isValid,
+                      seen.insert(coord).inserted
+                else { continue }
+                result.append(region)
+            }
+        }
+        return result
+    }
+
+    private func setTestTime(weekday: Weekday, hour: Int, minute: Int) {
+        let calendar = Calendar.current
+        var components = DateComponents()
+        components.weekday = weekday.rawValue
+        components.hour = hour
+        components.minute = minute
+        if let match = calendar.nextDate(after: Date(), matching: components, matchingPolicy: .nextTime) {
+            testDate = match
+            useCustomTestDate = true
+        }
+    }
+
+    private static let shortDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE HH:mm"
+        return f
+    }()
+
     @ViewBuilder
     private var testResult: some View {
         let trimmed = testURL.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty, let url = URL(string: trimmed.contains("://") ? trimmed : "https://\(trimmed)") {
-            let decision = RuleEngine.decide(url: url, sourceBundleID: testSource, config: state.config)
+            let decision = RuleEngine.decide(
+                url: url,
+                sourceBundleID: testSource,
+                config: state.config,
+                context: testContext
+            )
             HStack(spacing: 6) {
                 Text(state.describe(decision.action)).fontWeight(.medium)
                 Text(decision.rule.map { "(rule “\($0.name)”)" } ?? "(no rule matches)")
@@ -126,8 +281,16 @@ struct RulesSettingsView: View {
                     state.catalog.appName(for: $0.trimmingCharacters(in: .whitespaces))
                 }
                 return "from \(names.joined(separator: " or "))"
-            case .host: return "host \(condition.pattern)"
-            case .url: return "URL \(condition.pattern)"
+            case .host:
+                return "host \(condition.pattern)"
+            case .url:
+                return "URL \(condition.pattern)"
+            case .urlRegex:
+                return "URL /\(condition.pattern)/"
+            case .schedule:
+                return condition.schedule?.summary ?? "invalid schedule"
+            case .location:
+                return condition.location?.summary ?? "invalid location"
             }
         }
         let when = conditions.isEmpty ? "No conditions (never matches)" : conditions.joined(separator: " and ")
@@ -149,7 +312,9 @@ struct RulesSettingsView: View {
         var copy = rule
         copy.id = UUID()
         copy.name += " copy"
-        copy.conditions = copy.conditions.map { Condition(field: $0.field, pattern: $0.pattern) }
+        copy.conditions = copy.conditions.map {
+            Condition(field: $0.field, pattern: $0.pattern, schedule: $0.schedule, location: $0.location)
+        }
         if let index = state.config.rules.firstIndex(where: { $0.id == rule.id }) {
             state.config.rules.insert(copy, at: index + 1)
         }
@@ -202,7 +367,11 @@ struct RuleEditorView: View {
 
                 Section {
                     ForEach($rule.conditions) { $condition in
-                        ConditionRow(condition: $condition, catalog: state.catalog) {
+                        ConditionRow(
+                            condition: $condition,
+                            catalog: state.catalog,
+                            locationMonitor: state.locationMonitor
+                        ) {
                             rule.conditions.removeAll { $0.id == condition.id }
                         }
                     }
@@ -215,15 +384,19 @@ struct RuleEditorView: View {
                 } header: {
                     Text("When all of these match")
                 } footer: {
-                    Text("Use * as a wildcard and commas for alternatives, e.g. *.example.com, *.example.org")
+                    Text("Wildcard fields use * and commas for alternatives (e.g. *.example.com, *.example.org). "
+                         + "URL (regex) matches the full URL. Combine conditions with schedules or locations.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Then") {
-                    Picker("Open with", selection: $rule.action) {
-                        ActionPickerItems(catalog: state.catalog, current: rule.action)
-                    }
+                    ActionPicker(
+                        title: "Open with",
+                        selection: $rule.action,
+                        catalog: state.catalog,
+                        customApps: state.config.customApps
+                    )
                 }
             }
             .formStyle(.grouped)
@@ -236,6 +409,7 @@ struct RuleEditorView: View {
                     if rule.name.trimmingCharacters(in: .whitespaces).isEmpty {
                         rule.name = defaultName
                     }
+                    rule.conditions = rule.conditions.map(Self.sanitized)
                     onSave(rule)
                     dismiss()
                 }
@@ -245,19 +419,66 @@ struct RuleEditorView: View {
             }
             .padding()
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 600, height: 540)
     }
 
     private var isValid: Bool {
-        !rule.conditions.isEmpty
-            && rule.conditions.allSatisfy { !$0.pattern.trimmingCharacters(in: .whitespaces).isEmpty }
+        !rule.conditions.isEmpty && rule.conditions.allSatisfy(Self.isConditionValid)
+    }
+
+    static func isConditionValid(_ condition: Condition) -> Bool {
+        switch condition.field {
+        case .sourceApp, .host, .url:
+            return !condition.pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .urlRegex:
+            let trimmed = condition.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmed.isEmpty && RuleEngine.validateRegex(trimmed) == nil
+        case .schedule:
+            return condition.schedule?.isValid == true
+        case .location:
+            return condition.location?.isValid == true
+        }
+    }
+
+    static func sanitized(_ condition: Condition) -> Condition {
+        var copy = condition
+        switch copy.field {
+        case .sourceApp, .host, .url, .urlRegex:
+            copy.pattern = copy.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+            copy.schedule = nil
+            copy.location = nil
+        case .schedule:
+            copy.pattern = ""
+            copy.location = nil
+        case .location:
+            copy.pattern = ""
+            copy.schedule = nil
+            if var location = copy.location {
+                location.name = location.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                copy.location = location
+            }
+        }
+        return copy
     }
 
     private var defaultName: String {
         guard let first = rule.conditions.first else { return "Rule" }
         switch first.field {
-        case .sourceApp: return "Links from \(state.catalog.appName(for: first.pattern))"
-        case .host, .url: return first.pattern
+        case .sourceApp:
+            return "Links from \(state.catalog.appName(for: first.pattern))"
+        case .host, .url, .urlRegex:
+            return first.pattern
+        case .schedule:
+            return first.schedule?.summary ?? "Scheduled rule"
+        case .location:
+            if let location = first.location {
+                let trimmed = location.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    return location.matchInside ? "At \(trimmed)" : "Away from \(trimmed)"
+                }
+                return location.summary
+            }
+            return "Location rule"
         }
     }
 }
@@ -265,44 +486,407 @@ struct RuleEditorView: View {
 private struct ConditionRow: View {
     @Binding var condition: Condition
     let catalog: BrowserCatalog
+    let locationMonitor: LocationMonitor
     let remove: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Picker("Field", selection: $condition.field) {
-                Text("Clicked in app").tag(Condition.Field.sourceApp)
-                Text("Host").tag(Condition.Field.host)
-                Text("URL").tag(Condition.Field.url)
-            }
-            .labelsHidden()
-            .fixedSize()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Picker("Field", selection: $condition.field) {
+                    Text("Clicked in app").tag(Condition.Field.sourceApp)
+                    Text("Host").tag(Condition.Field.host)
+                    Text("URL (wildcard)").tag(Condition.Field.url)
+                    Text("URL (regex)").tag(Condition.Field.urlRegex)
+                    Text("Schedule").tag(Condition.Field.schedule)
+                    Text("Location").tag(Condition.Field.location)
+                }
+                .labelsHidden()
+                .fixedSize()
 
-            if condition.field == .sourceApp {
-                SourceAppField(title: nil, bundleID: Binding(
-                    get: { condition.pattern.isEmpty ? nil : condition.pattern },
-                    set: { condition.pattern = $0 ?? "" }
-                ), catalog: catalog, allowsAny: false)
-            } else {
-                TextField("Pattern", text: $condition.pattern, prompt: Text(placeholder))
+                switch condition.field {
+                case .sourceApp:
+                    SourceAppField(title: nil, bundleID: Binding(
+                        get: { condition.pattern.isEmpty ? nil : condition.pattern },
+                        set: { condition.pattern = $0 ?? "" }
+                    ), catalog: catalog, allowsAny: false)
+                case .host, .url:
+                    TextField("Pattern", text: $condition.pattern, prompt: Text(placeholder))
+                        .labelsHidden()
+                case .urlRegex:
+                    TextField("Regex", text: $condition.pattern, prompt: Text(#"^https://github\.com/.+/pull/\d+"#))
+                        .labelsHidden()
+                        .font(.system(.body, design: .monospaced))
+                case .schedule:
+                    Spacer(minLength: 0)
+                    Menu("Presets") {
+                        Button("Weekdays 09:00–17:00") { condition.schedule = .workingHours }
+                        Button("Weekends (all day)") { condition.schedule = .weekends }
+                        Button("Every day (all day)") { condition.schedule = .everyDay }
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                case .location:
+                    Picker("Area", selection: matchInsideBinding) {
+                        Text("Within radius").tag(true)
+                        Text("Outside radius").tag(false)
+                    }
                     .labelsHidden()
+                    .fixedSize()
+                    Spacer(minLength: 0)
+                }
+
+                Button(action: remove) {
+                    Image(systemName: "minus.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .help("Remove condition")
             }
 
-            Button(action: remove) {
-                Image(systemName: "minus.circle.fill")
-                    .foregroundStyle(.secondary)
+            if condition.field == .urlRegex {
+                let trimmed = condition.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, let error = RuleEngine.validateRegex(trimmed) {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             }
-            .buttonStyle(.borderless)
-            .help("Remove condition")
+
+            if condition.field == .schedule {
+                ScheduleConditionEditor(schedule: scheduleBinding)
+                    .padding(.leading, 4)
+            }
+
+            if condition.field == .location {
+                LocationConditionEditor(region: locationBinding, locationMonitor: locationMonitor)
+                    .padding(.leading, 4)
+            }
         }
+        .padding(.vertical, 2)
+        .onChange(of: condition.field) { _, newField in
+            switch newField {
+            case .schedule:
+                if condition.schedule == nil {
+                    condition.schedule = .workingHours
+                }
+            case .location:
+                if condition.location == nil {
+                    let current = locationMonitor.currentLocation
+                    condition.location = LocationRegion(
+                        latitude: current?.latitude,
+                        longitude: current?.longitude,
+                        radiusMeters: 250
+                    )
+                }
+            case .sourceApp, .host, .url, .urlRegex:
+                break
+            }
+        }
+    }
+
+    private var scheduleBinding: Binding<TimeSchedule> {
+        Binding(
+            get: { condition.schedule ?? .workingHours },
+            set: { condition.schedule = $0 }
+        )
+    }
+
+    private var locationBinding: Binding<LocationRegion> {
+        Binding(
+            get: { condition.location ?? LocationRegion() },
+            set: { condition.location = $0 }
+        )
+    }
+
+    private var matchInsideBinding: Binding<Bool> {
+        Binding(
+            get: { condition.location?.matchInside ?? true },
+            set: { newValue in
+                var current = condition.location ?? LocationRegion()
+                current.matchInside = newValue
+                condition.location = current
+            }
+        )
     }
 
     private var placeholder: String {
         switch condition.field {
-        case .sourceApp: ""
         case .host: "*.example.com"
         case .url: "github.com/my-org/*"
+        case .sourceApp, .urlRegex, .schedule, .location: ""
         }
     }
+}
+
+private struct ScheduleConditionEditor: View {
+    @Binding var schedule: TimeSchedule
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(Weekday.orderedMondayFirst) { day in
+                    let selected = schedule.weekdays.contains(day)
+                    Button {
+                        if selected {
+                            schedule.weekdays.remove(day)
+                        } else {
+                            schedule.weekdays.insert(day)
+                        }
+                    } label: {
+                        Text(day.shortName)
+                            .font(.caption.weight(.medium))
+                            .frame(minWidth: 34, minHeight: 24)
+                            .background(
+                                selected ? Color.accentColor : Color.secondary.opacity(0.15),
+                                in: .rect(cornerRadius: 6)
+                            )
+                            .foregroundStyle(selected ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 12) {
+                Toggle("All day", isOn: $schedule.allDay)
+                    .toggleStyle(.checkbox)
+
+                if !schedule.allDay {
+                    HStack(spacing: 6) {
+                        Text("From")
+                            .foregroundStyle(.secondary)
+                        DatePicker("From", selection: startTimeBinding, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                            .frame(width: 82)
+                        Text("to")
+                            .foregroundStyle(.secondary)
+                        DatePicker("To", selection: endTimeBinding, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                            .frame(width: 82)
+                        if schedule.isOvernight {
+                            Text("(next day)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            if schedule.weekdays.isEmpty {
+                Text("Select at least one day of the week.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var startTimeBinding: Binding<Date> {
+        Binding(
+            get: { Self.date(forMinute: schedule.startMinute) },
+            set: { schedule.startMinute = Self.minute(for: $0) }
+        )
+    }
+
+    private var endTimeBinding: Binding<Date> {
+        Binding(
+            get: { Self.date(forMinute: schedule.endMinute) },
+            set: { schedule.endMinute = Self.minute(for: $0) }
+        )
+    }
+
+    private static func date(forMinute minute: Int) -> Date {
+        let clamped = TimeSchedule.clampMinute(minute)
+        let startOfDay = Calendar.current.startOfDay(for: Date())
+        return Calendar.current.date(bySettingHour: clamped / 60, minute: clamped % 60, second: 0, of: startOfDay) ?? startOfDay
+    }
+
+    private static func minute(for date: Date) -> Int {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return TimeSchedule.clampMinute((components.hour ?? 0) * 60 + (components.minute ?? 0))
+    }
+}
+
+private struct LocationConditionEditor: View {
+    enum RadiusUnit: String, CaseIterable {
+        case meters = "m"
+        case kilometers = "km"
+    }
+
+    @Binding var region: LocationRegion
+    let locationMonitor: LocationMonitor
+
+    @State private var latText = ""
+    @State private var lonText = ""
+    @State private var radiusText = ""
+    @State private var radiusUnit: RadiusUnit = .meters
+    @State private var isFetchingHere = false
+    @State private var initialized = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                TextField("Label", text: $region.name, prompt: Text("Label (e.g. Office, Home)"))
+                    .labelsHidden()
+
+                Button {
+                    fetchCurrentLocation()
+                } label: {
+                    HStack(spacing: 4) {
+                        if isFetchingHere {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "location.fill")
+                        }
+                        Text("Use Current")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isFetchingHere)
+            }
+
+            HStack(spacing: 8) {
+                Text("Lat")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Latitude", text: $latText, prompt: Text("50.0755"))
+                    .labelsHidden()
+                    .frame(width: 96)
+                    .onChange(of: latText) { _, value in
+                        region.latitude = parseCoordinate(value)
+                    }
+
+                Text("Lon")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Longitude", text: $lonText, prompt: Text("14.4378"))
+                    .labelsHidden()
+                    .frame(width: 96)
+                    .onChange(of: lonText) { _, value in
+                        region.longitude = parseCoordinate(value)
+                    }
+
+                Text("Radius")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Radius", text: $radiusText, prompt: Text("250"))
+                    .labelsHidden()
+                    .frame(width: 68)
+                    .onChange(of: radiusText) { _, value in
+                        applyRadius(text: value, unit: radiusUnit)
+                    }
+
+                Picker("Unit", selection: $radiusUnit) {
+                    Text("m").tag(RadiusUnit.meters)
+                    Text("km").tag(RadiusUnit.kilometers)
+                }
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: radiusUnit) { oldUnit, newUnit in
+                    guard oldUnit != newUnit else { return }
+                    let meters = region.radiusMeters
+                    if meters > 0 {
+                        radiusText = Self.formatRadiusValue(meters, unit: newUnit)
+                    }
+                }
+            }
+
+            if !region.isValid {
+                Text(validationMessage)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            if locationMonitor.authorizationState == .denied || locationMonitor.authorizationState == .restricted {
+                HStack(spacing: 6) {
+                    Text("Location access is disabled in System Settings.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    Button("Open Location Settings…") {
+                        locationMonitor.openLocationSettings()
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
+            } else if let error = locationMonitor.lastError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .onAppear {
+            locationMonitor.refreshAuthorizationStatus()
+            guard !initialized else { return }
+            initialized = true
+            if let lat = region.latitude {
+                latText = String(format: "%.6f", lat)
+            }
+            if let lon = region.longitude {
+                lonText = String(format: "%.6f", lon)
+            }
+            if region.radiusMeters >= 1000, region.radiusMeters.truncatingRemainder(dividingBy: 100) == 0 {
+                radiusUnit = .kilometers
+            } else {
+                radiusUnit = .meters
+            }
+            radiusText = Self.formatRadiusValue(region.radiusMeters, unit: radiusUnit)
+        }
+    }
+
+    private var validationMessage: String {
+        guard let lat = region.latitude, let lon = region.longitude else {
+            return "Enter latitude and longitude, or click “Use Current”."
+        }
+        if !(-90.0...90.0).contains(lat) {
+            return "Latitude must be between -90 and 90."
+        }
+        if !(-180.0...180.0).contains(lon) {
+            return "Longitude must be between -180 and 180."
+        }
+        if !(region.radiusMeters.isFinite && region.radiusMeters > 0) {
+            return "Radius must be greater than 0."
+        }
+        return "Invalid location."
+    }
+
+    private func fetchCurrentLocation() {
+        Task {
+            isFetchingHere = true
+            defer { isFetchingHere = false }
+            if let coordinate = await locationMonitor.fetchCurrentLocation() {
+                region.latitude = coordinate.latitude
+                region.longitude = coordinate.longitude
+                latText = String(format: "%.6f", coordinate.latitude)
+                lonText = String(format: "%.6f", coordinate.longitude)
+            }
+        }
+    }
+
+    private func applyRadius(text: String, unit: RadiusUnit) {
+        guard let parsed = parseCoordinate(text), parsed > 0 else {
+            region.radiusMeters = 0
+            return
+        }
+        region.radiusMeters = unit == .kilometers ? parsed * 1000.0 : parsed
+    }
+
+    private static func formatRadiusValue(_ meters: Double, unit: RadiusUnit) -> String {
+        let value = unit == .kilometers ? meters / 1000.0 : meters
+        if value.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(Int(value))
+        }
+        var formatted = String(format: "%.3f", value)
+        while formatted.hasSuffix("0") { formatted.removeLast() }
+        if formatted.hasSuffix(".") { formatted.removeLast() }
+        return formatted
+    }
+}
+
+private func parseCoordinate(_ text: String) -> Double? {
+    let normalized = text
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: ",", with: ".")
+    guard !normalized.isEmpty, let value = Double(normalized), value.isFinite else { return nil }
+    return value
 }
 
 /// Choose an app: from the running apps, or any app via an open panel.

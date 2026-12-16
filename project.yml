@@ -70,6 +70,8 @@ targets:
         LSUIElement: true
         ITSAppUsesNonExemptEncryption: false
         NSHumanReadableCopyright: "Copyright © 2026 Ondřej Linek. MIT License."
+        NSLocationUsageDescription: "Profile Picker uses your location only on this Mac to match location-based link rules. Your location is never sent anywhere."
+        NSLocationWhenInUseUsageDescription: "Profile Picker uses your location only on this Mac to match location-based link rules. Your location is never sent anywhere."
         CFBundleURLTypes:
           - CFBundleURLName: Web URL
             CFBundleTypeRole: Viewer

@@ -17,11 +17,21 @@ import Testing
                 conditions: [Condition(field: .sourceApp, pattern: "com.tinyspeck.slackmacgap")],
                 action: .showPicker
             ),
+            Rule(
+                name: "Office Zoom",
+                conditions: [
+                    Condition(field: .urlRegex, pattern: #"zoom\.us/j/\d+"#),
+                    Condition(field: .schedule, schedule: .workingHours),
+                    Condition(field: .location, location: LocationRegion(name: "Office", latitude: 50.0875, longitude: 14.4214, radiusMeters: 300)),
+                ],
+                action: .open(target: Target(bundleID: "us.zoom.xos"))
+            ),
         ]
         config.hiddenTargets = [
             Target(bundleID: "com.brave.Browser", profile: "Profile 2"),
             Target(bundleID: "com.apple.Safari"),
         ]
+        config.customApps = ["us.zoom.xos", "com.figma.Desktop"]
         config.showMenuBarIcon = false
         config.systemBrowserID = "com.apple.Safari"
         return config
@@ -39,6 +49,7 @@ import Testing
         #expect(snapshot.rules == config.rules)
         #expect(snapshot.fallback == config.fallback)
         #expect(Set(snapshot.hiddenTargets) == config.hiddenTargets)
+        #expect(snapshot.customApps == config.customApps)
         #expect(snapshot.showMenuBarIcon == false)
     }
 
@@ -141,15 +152,16 @@ import Testing
     }
 
     @Test func rejectsANewerVersionBeforeDecodingItsSettings() {
+        let futureVersion = SettingsDocument.currentVersion + 1
         let json = """
         {
           "format": "cz.ondralinek.ppicker.settings",
-          "version": 2,
+          "version": \(futureVersion),
           "settings": "a shape this build does not know"
         }
         """
 
-        #expect(throws: SettingsDocumentError.unsupportedVersion(2)) {
+        #expect(throws: SettingsDocumentError.unsupportedVersion(futureVersion)) {
             _ = try SettingsDocument.decode(Data(json.utf8))
         }
     }
@@ -161,6 +173,22 @@ import Testing
           "version": 1,
           "settings": {
             "fallback": {"open": {"target": {"bundleID": "   "}}}
+          }
+        }
+        """
+
+        #expect(throws: SettingsDocumentError.invalidTarget) {
+            _ = try SettingsDocument.decode(Data(json.utf8))
+        }
+    }
+
+    @Test func rejectsBlankCustomApp() {
+        let json = """
+        {
+          "format": "cz.ondralinek.ppicker.settings",
+          "version": 2,
+          "settings": {
+            "customApps": ["us.zoom.xos", "  "]
           }
         }
         """

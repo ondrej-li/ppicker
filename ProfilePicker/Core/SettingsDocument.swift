@@ -8,6 +8,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     var rules: [Rule]
     var fallback: LinkAction
     var hiddenTargets: [Target]
+    var customApps: [String]
     var showMenuBarIcon: Bool
 
     init(config: Config) {
@@ -17,6 +18,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
             if $0.bundleID != $1.bundleID { return $0.bundleID < $1.bundleID }
             return ($0.profile ?? "") < ($1.profile ?? "")
         }
+        customApps = Self.normalizedApps(config.customApps)
         showMenuBarIcon = config.showMenuBarIcon
     }
 
@@ -24,11 +26,13 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         rules: [Rule] = [],
         fallback: LinkAction = .showPicker,
         hiddenTargets: [Target] = [],
+        customApps: [String] = [],
         showMenuBarIcon: Bool = true
     ) {
         self.rules = rules
         self.fallback = fallback
         self.hiddenTargets = hiddenTargets
+        self.customApps = customApps
         self.showMenuBarIcon = showMenuBarIcon
     }
 
@@ -37,6 +41,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
         hiddenTargets = try c.decodeIfPresent([Target].self, forKey: .hiddenTargets) ?? []
+        customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? true
     }
 
@@ -52,6 +57,9 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         if hiddenTargets.contains(where: Self.isBlank) {
             throw SettingsDocumentError.invalidTarget
         }
+        if customApps.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            throw SettingsDocumentError.invalidTarget
+        }
     }
 
     /// Applies the portable fields to `config` and keeps the machine-local previous default browser.
@@ -63,12 +71,24 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         result.rules = rules.map { Self.imported($0) }
         result.fallback = Self.normalized(fallback)
         result.hiddenTargets = Set(hiddenTargets.map { Self.normalized($0) })
+        result.customApps = Self.normalizedApps(customApps)
         result.showMenuBarIcon = showMenuBarIcon
         return result
     }
 
     private static func isBlank(_ target: Target) -> Bool {
         target.bundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func normalizedApps(_ apps: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for id in apps {
+            let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            result.append(trimmed)
+        }
+        return result
     }
 
     private static func imported(_ rule: Rule) -> Rule {
@@ -80,6 +100,15 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
             var copy = condition
             copy.id = UUID()
             copy.pattern = condition.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+            if var schedule = copy.schedule {
+                schedule.startMinute = TimeSchedule.clampMinute(schedule.startMinute)
+                schedule.endMinute = TimeSchedule.clampMinute(schedule.endMinute)
+                copy.schedule = schedule
+            }
+            if var location = copy.location {
+                location.name = location.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                copy.location = location
+            }
             return copy
         }
         return copy
@@ -109,7 +138,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 /// future version instead of silently dropping fields it does not understand.
 nonisolated struct SettingsDocument: Codable, Equatable, Sendable {
     static let format = "cz.ondralinek.ppicker.settings"
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var format: String
     var version: Int
@@ -178,7 +207,7 @@ nonisolated struct SettingsDocument: Codable, Equatable, Sendable {
         guard header.format == Self.format else {
             throw SettingsDocumentError.notSettingsFile
         }
-        guard header.version == Self.currentVersion else {
+        guard (1...Self.currentVersion).contains(header.version) else {
             throw SettingsDocumentError.unsupportedVersion(header.version)
         }
 
@@ -214,7 +243,7 @@ nonisolated enum SettingsDocumentError: LocalizedError, Equatable, Sendable {
             "This settings file uses format version \(version), but this build understands version "
                 + "\(SettingsDocument.currentVersion). Update Profile Picker and try again."
         case .invalidTarget:
-            "The settings file contains a rule or fallback without a browser."
+            "The settings file contains a rule, fallback or application entry without an application."
         }
     }
 }

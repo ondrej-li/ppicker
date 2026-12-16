@@ -17,9 +17,9 @@ sandboxed and uses the optional helper instead.
 
 Profile Picker is a small macOS app that you set as your default browser. When you click a link in any app, Profile Picker either opens it straight away according to your rules ("links from Slack open in Brave, *Work* profile") or shows a picker next to the mouse so you can choose a browser and profile.
 
-- Works with Chromium browsers' profiles (Chrome, Brave, Edge, Vivaldi, Chromium) and with any other browser (Safari, Firefox, …) as a whole.
-- Rules match on the **app the link was clicked in**, the **host**, or the **whole URL**, using `*` wildcards.
-- When no rule matches: show the picker, open a specific profile, or open the link the way that browser normally would.
+- Works with Chromium browsers' profiles (Chrome, Brave, Edge, Vivaldi, Chromium), any other browser (Safari, Firefox, …), and any other installed macOS application (Zoom, Figma, Spotify, Slack, …).
+- Rules match on the **app the link was clicked in**, the **host**, the **URL** (`*` wildcards or **regular expressions**), a **time schedule** (e.g. working days 09:00–17:00, weekends, or overnight windows), or your **location** (within or outside a radius).
+- When no rule matches: show the picker, open a specific profile, open a browser normally, or open another application.
 - The picker is keyboard friendly: `1`–`9` to choose, arrows and Return, `⌘C` to copy the link, Esc to cancel. Hold **⌥ Option** while clicking a link to always get the picker.
 - "Always for github.com" (and similar) in the picker creates a rule for you.
 - Export and import rules and settings as a JSON file, to move them between Macs or keep a backup.
@@ -125,7 +125,7 @@ create the app record (required before the first upload).
 ### CI
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds and tests on every push and pull request on a `macos-26` runner.
-- [`.github/workflows/testflight.yml`](.github/workflows/testflight.yml) archives, exports and optionally uploads to TestFlight on a `testflight-v*` tag or manually. It needs these repository secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, `BUILD_CERTIFICATE_BASE64`, `P12_PASSWORD`, `KEYCHAIN_PASSWORD`.
+- [`.github/workflows/testflight.yml`](.github/workflows/testflight.yml) archives, exports and optionally uploads to TestFlight on a `testflight-v*` tag or manually. See [`docs/TESTFLIGHT.md`](docs/TESTFLIGHT.md) for the required GitHub secrets and variables (matching `lora` / `u-speak-2-ai`).
 
 ## Project layout
 
@@ -133,7 +133,8 @@ create the app record (required before the first upload).
 |---|---|
 | `ProfilePicker/App/AppDelegate.swift` | Receives links (`kAEGetURL` Apple Event), works out the source app, routes the link; menu bar item; settings window |
 | `ProfilePicker/App/AppState.swift` | Settings (saved as JSON in the app container), default-browser status, launch at login |
-| `ProfilePicker/Core/RuleEngine.swift` | Rule matching and wildcards (pure, unit tested) |
+| `ProfilePicker/Core/RuleEngine.swift` | Rule matching (wildcards, regex, schedules, location) (pure, unit tested) |
+| `ProfilePicker/Core/LocationMonitor.swift` | Optional on-demand CoreLocation monitoring for location rules |
 | `ProfilePicker/Core/SettingsDocument.swift` | Versioned JSON export/import envelope for settings |
 | `ProfilePicker/Core/Profiles.swift` | Known Chromium browsers and their data folders; `Local State` parsing |
 | `ProfilePicker/Core/BrowserCatalog.swift` | Finds installed browsers and their profiles |

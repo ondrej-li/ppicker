@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Bindable var state: AppState
@@ -11,7 +13,7 @@ struct SettingsView: View {
         var title: String {
             switch self {
             case .general: "General"
-            case .browsers: "Browsers"
+            case .browsers: "Browsers & Apps"
             case .rules: "Rules"
             }
         }
@@ -41,32 +43,108 @@ struct SettingsView: View {
     }
 }
 
-/// Menu items for choosing what to do with a link: "Show the picker" or any browser / profile.
-struct ActionPickerItems: View {
+/// Menu for choosing what to do with a link: "Show the picker", any browser / profile,
+/// any added custom app, or any other installed application via an open panel.
+struct ActionPicker: View {
+    let title: String
+    @Binding var selection: LinkAction
     let catalog: BrowserCatalog
-    /// The current selection; listed even if that browser or profile is not available right now.
-    let current: LinkAction
+    let customApps: [String]
 
     var body: some View {
-        Text("Show the picker").tag(LinkAction.showPicker)
-        if case .open(let target) = current, catalog.option(for: target) == nil {
-            Text("\(catalog.displayName(for: target)) (not available)").tag(current)
+        LabeledContent(title) {
+            Menu {
+                Button {
+                    selection = .showPicker
+                } label: {
+                    Text("Show the picker")
+                }
+
+                ForEach(catalog.browsers) { browser in
+                    Divider()
+                    Button {
+                        selection = .open(target: Target(bundleID: browser.bundleID))
+                    } label: {
+                        Label {
+                            Text(browser.supportsProfiles && !browser.profiles.isEmpty
+                                 ? "\(browser.name) (last used profile)" : browser.name)
+                        } icon: {
+                            Image(nsImage: catalog.icon(for: browser.bundleID))
+                        }
+                    }
+                    ForEach(browser.profiles) { profile in
+                        Button {
+                            selection = .open(target: Target(bundleID: browser.bundleID, profile: profile.directory))
+                        } label: {
+                            Label {
+                                Text("\(browser.name) — \(profile.name)")
+                            } icon: {
+                                Image(nsImage: catalog.icon(for: browser.bundleID))
+                            }
+                        }
+                    }
+                }
+
+                let appOptions = catalog.customAppOptions(bundleIDs: customApps)
+                if !appOptions.isEmpty {
+                    Divider()
+                    ForEach(appOptions) { option in
+                        Button {
+                            selection = .open(target: option.target)
+                        } label: {
+                            Label {
+                                Text(option.title)
+                            } icon: {
+                                Image(nsImage: catalog.icon(for: option.target.bundleID))
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button("Choose Application…") {
+                    chooseApplication()
+                }
+            } label: {
+                currentLabel
+            }
+            .fixedSize()
         }
-        ForEach(catalog.browsers) { browser in
-            Divider()
-            Text(browser.supportsProfiles && !browser.profiles.isEmpty
-                 ? "\(browser.name) (last used profile)" : browser.name)
-                .tag(LinkAction.open(target: Target(bundleID: browser.bundleID)))
-            ForEach(browser.profiles) { profile in
-                Text("\(browser.name) — \(profile.name)")
-                    .tag(LinkAction.open(target: Target(bundleID: browser.bundleID, profile: profile.directory)))
+    }
+
+    @ViewBuilder
+    private var currentLabel: some View {
+        switch selection {
+        case .showPicker:
+            Text("Show the picker")
+        case .open(let target):
+            let missing = !catalog.isInstalled(target.bundleID)
+            let name = catalog.displayName(for: target)
+            Label {
+                Text(missing ? "\(name) (not installed)" : name)
+            } icon: {
+                Image(nsImage: catalog.icon(for: target.bundleID))
             }
         }
+    }
+
+    private func chooseApplication() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK,
+              let url = panel.url,
+              let bundleID = Bundle(url: url)?.bundleIdentifier,
+              bundleID != Bundle.main.bundleIdentifier
+        else { return }
+        selection = .open(target: Target(bundleID: bundleID))
     }
 }
 
 extension AppState {
-    /// Short description of an action, e.g. "Brave Browser — work".
+    /// Short description of an action, e.g. "Brave Browser — work" or "Zoom".
     func describe(_ action: LinkAction) -> String {
         switch action {
         case .showPicker: "Show the picker"

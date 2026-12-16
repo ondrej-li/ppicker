@@ -36,13 +36,16 @@ struct GeneralSettingsView: View {
             }
 
             Section {
-                Picker("Open links with", selection: $state.config.fallback) {
-                    ActionPickerItems(catalog: state.catalog, current: state.config.fallback)
-                }
+                ActionPicker(
+                    title: "Open links with",
+                    selection: $state.config.fallback,
+                    catalog: state.catalog,
+                    customApps: state.config.customApps
+                )
             } header: {
                 Text("When no rule matches")
             } footer: {
-                Text("Choose a browser without a profile to open links the way that browser normally would. "
+                Text("Choose a browser, profile or application, or show the picker. "
                      + "Hold ⌥ Option while clicking a link to always show the picker.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -73,7 +76,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Settings file")
             } footer: {
-                Text("Export your rules, fallback, hidden browsers and menu bar setting as JSON. "
+                Text("Export your rules, fallback, hidden browsers, added apps and menu bar setting as JSON. "
                      + "Import replaces those settings. Profile names, emails and the previous default browser are not included.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

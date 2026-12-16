@@ -11,6 +11,8 @@ xcuserdata/
 *.xcuserstate
 
 .DS_Store
+__pycache__/
+*.pyc
 
 # Release artefacts
 *.xcresult
@@ -22,4 +24,6 @@ build/upload/
 private_keys/
 *.p8
 *.p12
+*.mobileprovision
+*.provisionprofile
 AuthKey_*.p8

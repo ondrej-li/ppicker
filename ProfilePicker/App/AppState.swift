@@ -2,24 +2,28 @@ import AppKit
 import Observation
 import ServiceManagement
 
-/// Shared state: the user's configuration, installed browsers and helper status.
+/// Shared state: the user's configuration, installed browsers, location monitor and helper status.
 @Observable
 final class AppState {
     var config: Config {
         didSet {
             guard config != oldValue else { return }
             save()
+            syncLocationMonitoring()
             onConfigChange?()
         }
     }
 
     let catalog = BrowserCatalog()
     let helper = Helper()
+    let locationMonitor = LocationMonitor()
     private(set) var isDefaultBrowser = false
     /// Set when macOS refuses to make Profile Picker the default browser, or the user cancels.
     private(set) var defaultBrowserError: String?
 
     @ObservationIgnored var onConfigChange: (() -> Void)?
+
+    private static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     private static let configURL: URL = {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -39,12 +43,33 @@ final class AppState {
     func start() {
         helper.refreshStatus()
         refreshDefaultBrowserStatus()
+        syncLocationMonitoring()
         Task { await refreshBrowsers() }
     }
 
     func refreshBrowsers() async {
         helper.refreshStatus()
         await catalog.refresh(helper: helper)
+    }
+
+    func addCustomApp(_ bundleID: String) {
+        let trimmed = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != Bundle.main.bundleIdentifier,
+              catalog.browser(trimmed) == nil,
+              !config.customApps.contains(trimmed)
+        else { return }
+        config.customApps.append(trimmed)
+    }
+
+    func removeCustomApp(_ bundleID: String) {
+        config.customApps.removeAll { $0 == bundleID }
+        config.hiddenTargets.remove(Target(bundleID: bundleID))
+    }
+
+    private func syncLocationMonitoring() {
+        guard !Self.isRunningTests else { return }
+        locationMonitor.setMonitoringEnabled(config.usesLocationRules)
     }
 
     // MARK: - Default browser

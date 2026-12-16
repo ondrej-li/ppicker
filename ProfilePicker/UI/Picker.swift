@@ -62,7 +62,11 @@ final class PickerController: NSObject, NSWindowDelegate {
             return
         }
 
-        let options = state.catalog.pickerOptions(firstBrowserID: state.systemBrowserID, hidden: state.config.hiddenTargets)
+        let options = state.catalog.pickerOptions(
+            firstBrowserID: state.systemBrowserID,
+            hidden: state.config.hiddenTargets,
+            customApps: state.config.customApps
+        )
         guard !options.isEmpty else {
             // Every target is hidden in Settings. Never send the link back to ourselves.
             openWithSystemBrowser(request)

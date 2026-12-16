@@ -77,9 +77,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func route(_ request: LinkRequest) {
+        let context = RuleContext(
+            date: Date(),
+            calendar: .current,
+            location: state.locationMonitor.currentLocation
+        )
         let action: LinkAction = request.forcePicker
             ? .showPicker
-            : RuleEngine.decide(url: request.url, sourceBundleID: request.source?.bundleID, config: state.config).action
+            : RuleEngine.decide(
+                url: request.url,
+                sourceBundleID: request.source?.bundleID,
+                config: state.config,
+                context: context
+            ).action
         logger.notice("Link \(request.url.absoluteString, privacy: .private) from \(request.source?.bundleID ?? "unknown app", privacy: .public) → \(String(describing: action), privacy: .public)")
 
         switch action {

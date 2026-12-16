@@ -58,10 +58,33 @@ final class BrowserCatalog {
         browsers.first { $0.bundleID == bundleID }
     }
 
-    /// Every target the user can choose: each browser, plus each profile of a Chromium browser.
+    func isInstalled(_ bundleID: String) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
+    /// Additional non-browser applications configured by the user.
+    func customAppOptions(bundleIDs: [String], installedOnly: Bool = false) -> [TargetOption] {
+        let ownID = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        var options: [TargetOption] = []
+        for id in bundleIDs {
+            let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty,
+                  trimmed != ownID,
+                  browser(trimmed) == nil,
+                  seen.insert(trimmed).inserted
+            else { continue }
+            if installedOnly, !isInstalled(trimmed) { continue }
+            options.append(TargetOption(target: Target(bundleID: trimmed), title: appName(for: trimmed)))
+        }
+        return options.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// Every target the user can choose: each browser, each profile of a Chromium browser,
+    /// plus any custom non-browser applications.
     /// Ordered with `firstBrowserID` (usually the previous system browser) first.
-    func allOptions(firstBrowserID: String?) -> [TargetOption] {
-        ordered(firstBrowserID: firstBrowserID).flatMap { browser -> [TargetOption] in
+    func allOptions(firstBrowserID: String?, customApps: [String] = []) -> [TargetOption] {
+        let browserOptions = ordered(firstBrowserID: firstBrowserID).flatMap { browser -> [TargetOption] in
             let plain = TargetOption(target: Target(bundleID: browser.bundleID), title: browser.name)
             let profiles = browser.profiles.map {
                 TargetOption(target: Target(bundleID: browser.bundleID, profile: $0.directory),
@@ -69,21 +92,27 @@ final class BrowserCatalog {
             }
             return [plain] + profiles
         }
+        return browserOptions + customAppOptions(bundleIDs: customApps)
     }
 
-    /// What the picker shows: profiles instead of the plain browser when a browser has profiles.
-    func pickerOptions(firstBrowserID: String?, hidden: Set<Target>) -> [TargetOption] {
-        allOptions(firstBrowserID: firstBrowserID).filter { option in
+    /// What the picker shows: profiles instead of the plain browser when a browser has profiles,
+    /// plus installed custom applications.
+    func pickerOptions(firstBrowserID: String?, hidden: Set<Target>, customApps: [String] = []) -> [TargetOption] {
+        let browserOptions = allOptions(firstBrowserID: firstBrowserID).filter { option in
             if hidden.contains(option.target) { return false }
             if option.target.profile == nil, let browser = browser(option.target.bundleID), !browser.profiles.isEmpty {
                 return false
             }
             return true
         }
+        let appOptions = customAppOptions(bundleIDs: customApps, installedOnly: true).filter {
+            !hidden.contains($0.target)
+        }
+        return browserOptions + appOptions
     }
 
-    func option(for target: Target) -> TargetOption? {
-        allOptions(firstBrowserID: nil).first { $0.target == target }
+    func option(for target: Target, customApps: [String] = []) -> TargetOption? {
+        allOptions(firstBrowserID: nil, customApps: customApps).first { $0.target == target }
     }
 
     /// Human readable name, e.g. "Brave Browser — work". Works for browsers that are not installed.

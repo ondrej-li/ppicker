@@ -23,6 +23,7 @@ designed to work without an account and without sending anything anywhere.
 - **Links** are written to the macOS system log with their address redacted, so you can diagnose
   routing if you choose to. macOS keeps and rotates that log; Profile Picker does not send it
   anywhere.
+- **Location (optional):** Profile Picker only requests macOS Location Services access if you create a location-based rule or click *Use Current* in the rule editor. Your current coordinates are kept in memory only to evaluate location rules locally on your Mac and are never sent anywhere. Any coordinates you save in a location rule are stored locally in `config.json` (and included if you export your settings).
 - **Browser profiles** are read only when you have installed the optional helper script. The helper
   extracts the list of profile names from the browser's own `Local State` file and writes it to a
   temporary file in the app's container, which the app deletes after reading it.

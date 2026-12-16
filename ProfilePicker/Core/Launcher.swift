@@ -3,16 +3,21 @@ import AppKit
 enum Launcher {
     enum LaunchError: LocalizedError {
         case browserNotFound(String)
+        case cannotOpenInSelf
 
         var errorDescription: String? {
             switch self {
-            case .browserNotFound(let id): "The browser “\(id)” is not installed."
+            case .browserNotFound(let id): "The application “\(id)” is not installed."
+            case .cannotOpenInSelf: "Profile Picker cannot open links in itself."
             }
         }
     }
 
-    /// Opens `url` in the target browser, in the target profile when possible.
+    /// Opens `url` in the target browser (in the target profile when possible) or target application.
     static func open(_ url: URL, in target: Target, helper: Helper) async throws {
+        if target.bundleID == Bundle.main.bundleIdentifier {
+            throw LaunchError.cannotOpenInSelf
+        }
         guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target.bundleID) else {
             throw LaunchError.browserNotFound(target.bundleID)
         }

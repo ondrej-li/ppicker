@@ -1,11 +1,11 @@
 import Foundation
 
-/// Where a link should be opened: a browser, optionally in a specific profile.
+/// Where a link should be opened: a browser (optionally in a specific profile) or any other application.
 nonisolated struct Target: Codable, Hashable, Sendable {
-    /// Bundle identifier of the browser, e.g. `com.brave.Browser`.
+    /// Bundle identifier of the application, e.g. `com.brave.Browser` or `us.zoom.xos`.
     var bundleID: String
     /// Chromium profile directory, e.g. `Default` or `Profile 1`.
-    /// `nil` opens the link the way the browser normally would (its last used profile).
+    /// `nil` opens the link the way the app normally would (a browser's last used profile, or a plain app).
     var profile: String?
 
     init(bundleID: String, profile: String? = nil) {
@@ -20,6 +20,261 @@ nonisolated enum LinkAction: Codable, Hashable, Sendable {
     case open(target: Target)
 }
 
+/// Day of the week, matching `Calendar.Component.weekday` (Sunday = 1 … Saturday = 7).
+nonisolated enum Weekday: Int, Codable, CaseIterable, Hashable, Comparable, Identifiable, Sendable {
+    case sunday = 1
+    case monday = 2
+    case tuesday = 3
+    case wednesday = 4
+    case thursday = 5
+    case friday = 6
+    case saturday = 7
+
+    var id: Int { rawValue }
+
+    static func < (lhs: Weekday, rhs: Weekday) -> Bool {
+        lhs.displayOrder < rhs.displayOrder
+    }
+
+    /// Monday-first order (Mon = 0 … Sun = 6) for display and summaries.
+    var displayOrder: Int {
+        rawValue == 1 ? 6 : rawValue - 2
+    }
+
+    static let orderedMondayFirst: [Weekday] = [
+        .monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday,
+    ]
+
+    static let weekdays: Set<Weekday> = [.monday, .tuesday, .wednesday, .thursday, .friday]
+    static let weekends: Set<Weekday> = [.saturday, .sunday]
+    static let everyDay: Set<Weekday> = Set(allCases)
+
+    var shortName: String {
+        switch self {
+        case .sunday: "Sun"
+        case .monday: "Mon"
+        case .tuesday: "Tue"
+        case .wednesday: "Wed"
+        case .thursday: "Thu"
+        case .friday: "Fri"
+        case .saturday: "Sat"
+        }
+    }
+
+    var veryShortName: String {
+        switch self {
+        case .sunday: "S"
+        case .monday: "M"
+        case .tuesday: "T"
+        case .wednesday: "W"
+        case .thursday: "T"
+        case .friday: "F"
+        case .saturday: "S"
+        }
+    }
+
+    var previous: Weekday {
+        rawValue == 1 ? .saturday : Weekday(rawValue: rawValue - 1)!
+    }
+}
+
+/// A recurring weekly schedule, e.g. Mon–Fri 09:00–17:00 or weekends all day.
+nonisolated struct TimeSchedule: Codable, Hashable, Sendable {
+    /// Active days of the week. Must be non-empty to match.
+    var weekdays: Set<Weekday>
+    /// When `true`, matches the entire day on each selected weekday.
+    var allDay: Bool
+    /// Start time in minutes since midnight (`0..<1440`), e.g. `540` for 09:00.
+    var startMinute: Int
+    /// End time in minutes since midnight (`0..<1440`), e.g. `1020` for 17:00.
+    /// When `endMinute < startMinute`, the window wraps overnight into the next day.
+    var endMinute: Int
+
+    init(
+        weekdays: Set<Weekday> = Weekday.weekdays,
+        allDay: Bool = false,
+        startMinute: Int = 9 * 60,
+        endMinute: Int = 17 * 60
+    ) {
+        self.weekdays = weekdays
+        self.allDay = allDay
+        self.startMinute = Self.clampMinute(startMinute)
+        self.endMinute = Self.clampMinute(endMinute)
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        weekdays = try c.decodeIfPresent(Set<Weekday>.self, forKey: .weekdays) ?? Weekday.weekdays
+        allDay = try c.decodeIfPresent(Bool.self, forKey: .allDay) ?? false
+        startMinute = Self.clampMinute(try c.decodeIfPresent(Int.self, forKey: .startMinute) ?? 9 * 60)
+        endMinute = Self.clampMinute(try c.decodeIfPresent(Int.self, forKey: .endMinute) ?? 17 * 60)
+    }
+
+    static let workingHours = TimeSchedule(
+        weekdays: Weekday.weekdays,
+        allDay: false,
+        startMinute: 9 * 60,
+        endMinute: 17 * 60
+    )
+
+    static let weekends = TimeSchedule(
+        weekdays: Weekday.weekends,
+        allDay: true,
+        startMinute: 0,
+        endMinute: 0
+    )
+
+    static let everyDay = TimeSchedule(
+        weekdays: Weekday.everyDay,
+        allDay: true,
+        startMinute: 0,
+        endMinute: 0
+    )
+
+    static func clampMinute(_ minute: Int) -> Int {
+        min(max(minute, 0), 23 * 60 + 59)
+    }
+
+    var isValid: Bool {
+        !weekdays.isEmpty
+    }
+
+    var isOvernight: Bool {
+        !allDay && startMinute > endMinute && endMinute > 0
+    }
+
+    var summary: String {
+        guard !weekdays.isEmpty else { return "No days selected" }
+        let daysText: String
+        if weekdays == Weekday.everyDay {
+            daysText = "Every day"
+        } else if weekdays == Weekday.weekdays {
+            daysText = "Weekdays"
+        } else if weekdays == Weekday.weekends {
+            daysText = "Weekends"
+        } else {
+            daysText = Weekday.orderedMondayFirst
+                .filter { weekdays.contains($0) }
+                .map(\.shortName)
+                .joined(separator: ", ")
+        }
+        if allDay {
+            return daysText
+        }
+        return "\(daysText), \(Self.formatTime(startMinute))–\(Self.formatTime(endMinute))"
+    }
+
+    static func formatTime(_ minute: Int) -> String {
+        let clamped = clampMinute(minute)
+        let hour = clamped / 60
+        let min = clamped % 60
+        return String(format: "%02d:%02d", hour, min)
+    }
+}
+
+/// A geographic coordinate in decimal degrees.
+nonisolated struct GeoCoordinate: Codable, Hashable, Sendable {
+    var latitude: Double
+    var longitude: Double
+
+    var isValid: Bool {
+        latitude.isFinite && longitude.isFinite
+            && (-90.0...90.0).contains(latitude)
+            && (-180.0...180.0).contains(longitude)
+    }
+
+    /// Great-circle distance in meters using the Haversine formula.
+    func distance(to other: GeoCoordinate) -> Double {
+        let earthRadius = 6_371_000.0
+        let lat1 = latitude * .pi / 180.0
+        let lat2 = other.latitude * .pi / 180.0
+        let dLat = (other.latitude - latitude) * .pi / 180.0
+        let dLon = (other.longitude - longitude) * .pi / 180.0
+        let sinHalfLat = sin(dLat / 2.0)
+        let sinHalfLon = sin(dLon / 2.0)
+        let a = sinHalfLat * sinHalfLat + cos(lat1) * cos(lat2) * sinHalfLon * sinHalfLon
+        let c = 2.0 * atan2(sqrt(a), sqrt(max(0.0, 1.0 - a)))
+        return earthRadius * c
+    }
+}
+
+/// A circular geographic area for location-based rules.
+nonisolated struct LocationRegion: Codable, Hashable, Sendable {
+    /// Optional human-readable label, e.g. "Office" or "Home".
+    var name: String
+    var latitude: Double?
+    var longitude: Double?
+    /// Radius in meters (must be positive).
+    var radiusMeters: Double
+    /// When `true`, matches inside the radius; when `false`, matches outside the radius.
+    var matchInside: Bool
+
+    init(
+        name: String = "",
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        radiusMeters: Double = 250,
+        matchInside: Bool = true
+    ) {
+        self.name = name
+        self.latitude = latitude
+        self.longitude = longitude
+        self.radiusMeters = radiusMeters
+        self.matchInside = matchInside
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        radiusMeters = try c.decodeIfPresent(Double.self, forKey: .radiusMeters) ?? 250
+        matchInside = try c.decodeIfPresent(Bool.self, forKey: .matchInside) ?? true
+    }
+
+    var coordinate: GeoCoordinate? {
+        guard let latitude, let longitude else { return nil }
+        return GeoCoordinate(latitude: latitude, longitude: longitude)
+    }
+
+    var isValid: Bool {
+        guard let coordinate, coordinate.isValid else { return false }
+        return radiusMeters.isFinite && radiusMeters > 0
+    }
+
+    func matches(_ current: GeoCoordinate) -> Bool {
+        guard let coordinate, isValid, current.isValid else { return false }
+        let isInside = coordinate.distance(to: current) <= radiusMeters
+        return matchInside ? isInside : !isInside
+    }
+
+    var summary: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let place: String
+        if !trimmed.isEmpty {
+            place = trimmed
+        } else if let latitude, let longitude {
+            place = String(format: "%.4f, %.4f", latitude, longitude)
+        } else {
+            place = "unset location"
+        }
+        let radiusText = Self.formatRadius(radiusMeters)
+        return matchInside ? "near \(place) (\(radiusText))" : "away from \(place) (\(radiusText))"
+    }
+
+    static func formatRadius(_ meters: Double) -> String {
+        guard meters.isFinite && meters > 0 else { return "0 m" }
+        if meters >= 1000 {
+            let km = meters / 1000.0
+            if km.truncatingRemainder(dividingBy: 1) == 0 {
+                return "\(Int(km)) km"
+            }
+            return String(format: "%.1f km", km)
+        }
+        return "\(Int(meters.rounded())) m"
+    }
+}
+
 /// A single check a link must pass for a rule to apply.
 nonisolated struct Condition: Codable, Hashable, Identifiable, Sendable {
     enum Field: String, Codable, CaseIterable, Sendable {
@@ -29,16 +284,33 @@ nonisolated struct Condition: Codable, Hashable, Identifiable, Sendable {
         case host
         /// Whole URL without the scheme, e.g. `github.com/my-org/*`.
         case url
+        /// Regular expression matched against the full URL string.
+        case urlRegex
+        /// Recurring day-of-week and time-of-day schedule.
+        case schedule
+        /// Geographic area with a radius in meters.
+        case location
     }
 
     var id = UUID()
     var field: Field
-    /// Wildcard pattern (`*` and `?`). Separate alternatives with commas.
+    /// Pattern for `.sourceApp`, `.host`, `.url` (wildcards, comma-separated) and `.urlRegex` (regular expression).
     var pattern: String
+    /// Used when `field == .schedule`.
+    var schedule: TimeSchedule?
+    /// Used when `field == .location`.
+    var location: LocationRegion?
 
-    init(field: Field, pattern: String) {
+    init(
+        field: Field,
+        pattern: String = "",
+        schedule: TimeSchedule? = nil,
+        location: LocationRegion? = nil
+    ) {
         self.field = field
         self.pattern = pattern
+        self.schedule = schedule
+        self.location = location
     }
 
     init(from decoder: Decoder) throws {
@@ -46,6 +318,8 @@ nonisolated struct Condition: Codable, Hashable, Identifiable, Sendable {
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         field = try c.decode(Field.self, forKey: .field)
         pattern = try c.decodeIfPresent(String.self, forKey: .pattern) ?? ""
+        schedule = try c.decodeIfPresent(TimeSchedule.self, forKey: .schedule)
+        location = try c.decodeIfPresent(LocationRegion.self, forKey: .location)
     }
 }
 
@@ -80,8 +354,10 @@ nonisolated struct Config: Codable, Equatable, Sendable {
     var rules: [Rule] = []
     /// What happens when no rule matches.
     var fallback: LinkAction = .showPicker
-    /// Browsers / profiles not shown in the picker.
+    /// Browsers, profiles or apps not shown in the picker.
     var hiddenTargets: Set<Target> = []
+    /// Additional non-browser applications (bundle IDs) shown in the picker and target menus.
+    var customApps: [String] = []
     /// The browser that was the system default before Profile Picker took over.
     var systemBrowserID: String?
     var showMenuBarIcon: Bool = true
@@ -93,8 +369,30 @@ nonisolated struct Config: Codable, Equatable, Sendable {
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
         hiddenTargets = try c.decodeIfPresent(Set<Target>.self, forKey: .hiddenTargets) ?? []
+        customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []
         systemBrowserID = try c.decodeIfPresent(String.self, forKey: .systemBrowserID)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? true
+    }
+
+    /// Whether any enabled rule requires the Mac's current geographic location.
+    var usesLocationRules: Bool {
+        rules.contains { rule in
+            rule.isEnabled && rule.conditions.contains { $0.field == .location }
+        }
+    }
+
+    /// Whether any rule (enabled or disabled) uses a schedule condition.
+    var hasScheduleRules: Bool {
+        rules.contains { rule in
+            rule.conditions.contains { $0.field == .schedule }
+        }
+    }
+
+    /// Whether any rule (enabled or disabled) uses a location condition.
+    var hasLocationRules: Bool {
+        rules.contains { rule in
+            rule.conditions.contains { $0.field == .location }
+        }
     }
 }
 

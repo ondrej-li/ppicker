@@ -36,6 +36,7 @@ import Testing
             .stripTracking,
             URLTransform(name: "Unwrap", summary: "Unwrap Google redirects", isEnabled: false, script: URLTransform.unwrapRedirectTemplateScript),
         ]
+        config.dismissedBuiltInTransforms = [URLTransform.httpToHTTPSBuiltInID]
         config.miniPreview = MiniPreviewSettings(
             width: 820,
             height: 600,
@@ -63,11 +64,17 @@ import Testing
         let snapshot = try SettingsDocument.decode(data)
         #expect(snapshot.rules == config.rules)
         #expect(snapshot.urlTransforms == config.urlTransforms)
+        #expect(Set(snapshot.dismissedBuiltInTransforms) == config.dismissedBuiltInTransforms)
         #expect(snapshot.fallback == config.fallback)
         #expect(snapshot.miniPreview == config.miniPreview)
         #expect(Set(snapshot.hiddenTargets) == config.hiddenTargets)
         #expect(snapshot.customApps == config.customApps)
         #expect(snapshot.showMenuBarIcon == false)
+
+        let applied = snapshot.applied(to: Config())
+        #expect(applied.dismissedBuiltInTransforms == config.dismissedBuiltInTransforms)
+        #expect(applied.miniPreview == config.miniPreview)
+        #expect(applied.customApps == config.customApps)
     }
 
     @Test func exportWritesAVersionedEnvelopeWithoutTheSystemBrowser() throws {

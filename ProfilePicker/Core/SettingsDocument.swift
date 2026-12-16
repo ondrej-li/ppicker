@@ -7,6 +7,7 @@ import Foundation
 nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     var rules: [Rule]
     var urlTransforms: [URLTransform]
+    var dismissedBuiltInTransforms: [String]
     var fallback: LinkAction
     var miniPreview: MiniPreviewSettings
     var hiddenTargets: [Target]
@@ -16,6 +17,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     init(config: Config) {
         rules = config.rules
         urlTransforms = config.urlTransforms
+        dismissedBuiltInTransforms = config.dismissedBuiltInTransforms.sorted()
         fallback = config.fallback
         miniPreview = config.miniPreview
         hiddenTargets = config.hiddenTargets.sorted {
@@ -29,6 +31,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     init(
         rules: [Rule] = [],
         urlTransforms: [URLTransform] = URLTransform.defaults,
+        dismissedBuiltInTransforms: [String] = [],
         fallback: LinkAction = .showPicker,
         miniPreview: MiniPreviewSettings = MiniPreviewSettings(),
         hiddenTargets: [Target] = [],
@@ -37,6 +40,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     ) {
         self.rules = rules
         self.urlTransforms = urlTransforms
+        self.dismissedBuiltInTransforms = dismissedBuiltInTransforms
         self.fallback = fallback
         self.miniPreview = miniPreview
         self.hiddenTargets = hiddenTargets
@@ -48,6 +52,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
         urlTransforms = try c.decodeIfPresent([URLTransform].self, forKey: .urlTransforms) ?? URLTransform.defaults
+        dismissedBuiltInTransforms = try c.decodeIfPresent([String].self, forKey: .dismissedBuiltInTransforms) ?? []
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
         miniPreview = try c.decodeIfPresent(MiniPreviewSettings.self, forKey: .miniPreview) ?? MiniPreviewSettings()
         hiddenTargets = try c.decodeIfPresent([Target].self, forKey: .hiddenTargets) ?? []
@@ -87,6 +92,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
             pluginIDMap[transform.id] = imported.id
             return imported
         }
+        result.dismissedBuiltInTransforms = Set(Self.normalizedApps(dismissedBuiltInTransforms))
         result.rules = rules.map { Self.imported($0, pluginIDMap: pluginIDMap) }
         result.fallback = Self.normalized(fallback)
         var preview = miniPreview

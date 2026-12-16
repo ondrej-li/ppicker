@@ -1,8 +1,9 @@
-First release.
+Profile Picker 1.2.0 turns Profile Picker into a full link router, URL cleaner, and quick-preview browser:
 
-• Route links by app, host or URL with wildcard rules.
-• Send each link to a specific Chrome, Brave, Edge or Vivaldi profile.
-• A keyboard-first picker with "always for this site" rules.
-• Export and import rules and settings as JSON.
-• Optional helper for browser profiles; the app works without it.
-• No network access, no analytics, no account.
+• Time-based rules: route links by schedule (working days 9–5, weekends, custom days, or overnight ranges).
+• Location-based rules: match within or outside a geographic radius (e.g. Office vs. Home), evaluated strictly on your Mac.
+• URL regular expressions: full regex matching with live syntax validation alongside wildcards.
+• Target any macOS app: route links directly to apps like Zoom, Figma, Spotify, or Slack — in rules or in the picker.
+• Sandboxed JavaScript URL plugins: ships with Strip Tracking, Upgrade HTTP to HTTPS, and Unwrap Redirects, plus custom JS plugins globally or per rule (including inline rule-only scripts).
+• Built-in Mini-preview: peek at links in a configurable, private floating browser window (great as a catch-all when no rule matches) and hand off to any full browser or profile in one click (⌘O).
+• Updated JSON settings export/import covering all new rule conditions, URL plugins, custom apps, and Mini-preview preferences (backward-compatible with earlier exports).

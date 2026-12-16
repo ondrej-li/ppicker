@@ -1,1 +1,1 @@
-Every link in the right browser profile. Set rules once, then forget the picker — or keep it one keystroke away. No account, no analytics, no network.
+Smart link router for macOS: route by app, regex, schedule or location, strip tracking with sandboxed JS plugins, open apps or browsers, and peek in Mini-preview.

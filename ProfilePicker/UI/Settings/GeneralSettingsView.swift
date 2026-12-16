@@ -77,7 +77,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Settings file")
             } footer: {
-                Text("Export your rules, URL plugins, fallback, hidden browsers, added apps and menu bar setting as JSON. "
+                Text("Export your rules, URL plugins, Mini-preview settings, fallback, hidden browsers, added apps and menu bar setting as JSON. "
                      + "Import replaces those settings. Profile names, emails and the previous default browser are not included.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -136,8 +136,9 @@ struct GeneralSettingsView: View {
             let alert = NSAlert()
             alert.messageText = "Replace your current settings?"
             alert.informativeText = "This imports \(snapshot.rules.count) "
-                + "rule\(snapshot.rules.count == 1 ? "" : "s") from “\(url.lastPathComponent)” and replaces "
-                + "your current rules, fallback, hidden browsers and menu bar setting."
+                + "rule\(snapshot.rules.count == 1 ? "" : "s") and \(snapshot.urlTransforms.count) "
+                + "URL plugin\(snapshot.urlTransforms.count == 1 ? "" : "s") from “\(url.lastPathComponent)” and replaces "
+                + "your current rules, URL plugins, Mini-preview settings, fallback, hidden browsers, added apps and menu bar setting."
             alert.alertStyle = .warning
             alert.addButton(withTitle: "Import")
             alert.addButton(withTitle: "Cancel")

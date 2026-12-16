@@ -1,37 +1,41 @@
-Profile Picker is the default browser for people who use more than one browser profile.
+Profile Picker is a smart link router, URL cleaner, and lightweight preview browser for macOS.
 
-Set it as your default browser, and every link you click is routed by your rules: links from Slack open in Brave's Work profile, GitHub opens in Chrome, your client wiki opens in a separate profile. When no rule matches, Profile Picker can show a small picker next to the pointer so you choose a browser and profile in one keystroke — or open a default browser and stay out of the way.
+Set it as your default browser and take full control of every link you click. Send work links to your Work browser profile during office hours, open Zoom or Figma URLs straight in their native apps, strip tracking parameters automatically, or peek at unfamiliar links in a private Mini-preview window before committing to a full browser.
 
-RULES THAT MATCH HOW YOU WORK
-• Match the app the link was clicked in, the site's host, or the whole URL.
-• Use * and ? wildcards, and comma-separated alternatives.
-• Rules are checked top to bottom; the first match wins.
-• Reorder, disable, duplicate and edit rules.
-• Test a link in the Rules pane to see where it will open.
+SMART ROUTING RULES
+• Match by source app (where the link was clicked), host, URL wildcards, or full URL regular expressions.
+• Add time schedules: working days 9–5, weekends, custom days, or overnight windows.
+• Add location rules with a custom radius (within or outside an area such as Office or Home).
+• Combine multiple conditions in one rule; rules run top to bottom and the first match wins.
+• Built-in link tester lets you test URLs with custom source apps, times, and coordinates before saving.
 
-A PICKER THAT STAYS OUT OF THE WAY
-• Appears next to the pointer and takes no focus from the app you were using.
-• Choose with 1–9, the arrow keys, Return or a click.
-• ⌘C copies the link; Esc closes the picker.
-• Hold ⌥ Option while clicking any link to force the picker.
-• "Always for this site" and "Always for links from this app" turn a one-off choice into a rule.
+CLEAN & TRANSFORM URLS WITH SANDBOXED JS PLUGINS
+• Built-in Strip Tracking plugin removes utm_*, fbclid, gclid, email trackers, and share tokens from YouTube, X, Spotify, and Amazon links.
+• Built-in Upgrade HTTP to HTTPS (skips localhost and private LAN addresses) and Unwrap Redirects (Google, Outlook SafeLinks, Facebook, Slack).
+• Write your own sandboxed JavaScript plugins (no network or file access) to rewrite hosts, unwrap links, or modify parameters.
+• Run plugins globally on every link, or attach shared plugins and inline custom JavaScript mutators to individual rules so they only run when a rule matches.
 
-YOUR BROWSERS, YOUR PROFILES
-• Chrome, Brave, Edge and Vivaldi profiles, read from the browser's own profile list.
-• Safari, Firefox and other browsers as a whole.
-• Hide browsers or profiles you do not want in the picker.
-• Open a browser without a profile to use its last used profile.
+BUILT-IN MINI-PREVIEW
+• Peek at links in a lightweight, private browser window — ideal as your catch-all action when no rule matches, or triggered with ⌘P from the picker.
+• Configure window size presets or custom dimensions, open position, float-on-top, private session, and JavaScript settings.
+• Hand off the current page (including redirects or pages you navigated to) to any browser, profile, or app in one click (⌘O).
 
-MADE FOR THE MENU BAR
-Profile Picker lives in the menu bar, with no Dock icon. Open it at login if you want the first link of the day to be instant. Open Settings from the menu bar or by launching the app again.
+BROWSERS, PROFILES, AND ANY MAC APP
+• Chrome, Brave, Edge, and Vivaldi profiles, read from each browser's own profile list.
+• Safari, Firefox, and any other installed browser.
+• Target native apps beyond browsers — Zoom, Figma, Spotify, Slack, Linear, Notion, and more — directly in rules or in the picker.
 
-PORTABLE SETTINGS
-Export your rules and settings as a JSON file, and import them on another Mac. The file is validated before anything is replaced.
+A KEYBOARD-FIRST PICKER
+• Appears next to the pointer without stealing focus from your current app.
+• Choose with 1–9, arrow keys, Return, or a click; ⌘P opens Mini-preview; ⌘C copies the link; Esc cancels.
+• Hold ⌥ Option while clicking any link to always show the picker.
+• Turn any one-off choice into a rule with "Always for this site" or "Always for links from this app".
 
-PRIVATE BY DESIGN
-No account. No analytics. No network requests. Your rules and settings stay on your Mac.
+PORTABLE SETTINGS & PRIVACY
+• Export and import all rules, URL plugins, Mini-preview settings, custom apps, and preferences as a validated JSON file.
+• No account, no analytics, no telemetry. Location checks run strictly on your Mac (only if you create a location rule), URL plugins run in an isolated JavaScriptCore sandbox, and Mini-preview uses a private ephemeral session by default.
 
 A NOTE ON BROWSER PROFILES
-macOS does not let sandboxed Mac App Store apps read other apps' data or pass command-line arguments to them. For Chromium profile selection, Profile Picker includes an optional, readable helper script that you install yourself from Settings ▸ Browsers into Profile Picker's own Application Scripts folder. Without it, Profile Picker still routes links between browsers; only profile selection needs the helper.
+macOS does not let sandboxed Mac App Store apps read other apps' data or pass command-line arguments to them. For Chromium profile selection, Profile Picker includes an optional, readable helper script that you install yourself from Settings ▸ Browsers & Apps into Profile Picker's own Application Scripts folder. Everything else works without the helper.
 
 Requires macOS 26 or later. Universal: Apple silicon and Intel.

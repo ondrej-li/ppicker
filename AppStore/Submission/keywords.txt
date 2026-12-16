@@ -1,1 +1,1 @@
-default browser,browser profiles,chrome,brave,edge,vivaldi,link router,rules,menu bar,switcher
+default browser,browser profiles,link router,url cleaner,strip tracking,mini browser,regex,rules,app

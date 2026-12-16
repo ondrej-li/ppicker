@@ -1,47 +1,40 @@
 # App Store submission assets
 
-Copy-paste fields and a ready-to-upload screenshot set for **Profile Picker 1.0.0 (build 3)**.
+Copy-paste fields and screenshot guidance for **Profile Picker 1.2.0**.
 
 ## Copy-paste fields
 
 | Field | File | Limit | Length |
 |---|---|---|---|
-| Subtitle | [subtitle.txt](subtitle.txt) | 30 | 25 |
-| Promotional text | [promotional-text.txt](promotional-text.txt) | 170 | 150 |
-| Description | [description.txt](description.txt) | 4000 | 2437 |
-| Keywords | [keywords.txt](keywords.txt) | 100 | 94 |
-| What’s New | [whats-new.txt](whats-new.txt) | 4000 | 363 |
-| App Review Notes | [review-notes.txt](review-notes.txt) | 4000 | 1819 |
+| Subtitle | [subtitle.txt](subtitle.txt) | 30 | 28 |
+| Promotional text | [promotional-text.txt](promotional-text.txt) | 170 | 162 |
+| Description | [description.txt](description.txt) | 4000 | 3507 |
+| Keywords | [keywords.txt](keywords.txt) | 100 | 100 |
+| What’s New | [whats-new.txt](whats-new.txt) | 4000 | 1111 |
+| App Review Notes | [review-notes.txt](review-notes.txt) | 4000 | 3037 |
 
 All files are UTF-8 plain text. Copy the whole file contents into the matching App Store Connect field.
 
 ## Screenshots
 
-Six **2880 × 1800** PNGs, RGB, no alpha — one of the sizes App Store Connect accepts for macOS.
-Upload them in this order:
+App Store Connect accepts 1–10 macOS screenshots (16:10, RGB PNG/JPEG, no alpha — e.g. **2880 × 1800** or **2560 × 1600**).
 
-| # | File | Caption |
+The existing staged set in `screenshots/` was rendered for 1.0.0. For **1.2.0**, capture or update screenshots to showcase the expanded capabilities:
+
+| # | Suggested shot | What to highlight |
 |---|---|---|
-| 1 | [01-picker.png](screenshots/01-picker.png) | Every link in the right profile. |
-| 2 | [02-rules.png](screenshots/02-rules.png) | Rules that match how you work. |
-| 3 | [03-browsers.png](screenshots/03-browsers.png) | Your browsers. Your profiles. |
-| 4 | [04-keyboard.png](screenshots/04-keyboard.png) | One keystroke. Done. |
-| 5 | [05-settings-file.png](screenshots/05-settings-file.png) | Take your rules with you. |
-| 6 | [06-privacy.png](screenshots/06-privacy.png) | Private by design. |
+| 1 | Picker panel (`01-picker.png`) | Keyboard-first picker with browser profiles, native apps (e.g. Zoom/Figma), and the Mini-preview eye button (`⌘P`) |
+| 2 | Mini-preview window | Lightweight floating preview browser with the "Open in \<Browser/Profile\>" hand-off toolbar |
+| 3 | Rules & Rule Editor (`02-rules.png`) | Schedule (weekdays 9–5 / weekends), Location radius, URL regex, and per-rule URL mutators + live tester |
+| 4 | URL Plugins tab | Built-in Strip Tracking, Upgrade HTTP to HTTPS, Unwrap Redirects + sandboxed JS editor & live "Try it" |
+| 5 | Browsers & Apps tab (`03-browsers.png`) | Chromium profiles + "Other applications" section (Zoom, Figma, Spotify) |
+| 6 | General / Portable Settings (`05-settings-file.png`) | Catch-all set to Mini-preview or Picker + JSON export/import |
 
-They are staged marketing images rather than literal captures: the UI is redrawn with generic
-profiles (`Personal`, `Work`, `Client`) and generic addresses (`example.com`, `personal@example.com`).
-No real profile name, account, email address or browsing data appears in them.
-
-App Previews are optional and are not included; the six screenshots are the visual asset set.
-
-To regenerate the screenshots (requires Pillow):
+To regenerate the staged 1.0.0 base images on macOS (requires Pillow and macOS SF fonts):
 
 ```sh
 python3 scripts/make-appstore-screenshots.py
 ```
-
-The renderer is [scripts/make-appstore-screenshots.py](../../scripts/make-appstore-screenshots.py).
 
 ## Store URLs
 
@@ -55,11 +48,11 @@ The renderer is [scripts/make-appstore-screenshots.py](../../scripts/make-appsto
 
 - **Name:** Profile Picker
 - **Bundle ID:** `cz.ondralinek.ppicker`
-- **Version:** 1.0.0 (build 3)
+- **Version:** 1.2.0
 - **Primary language:** English (U.S.)
 - **Category:** Utilities; secondary Productivity
 - **Price:** Free, no in-app purchases
-- **Age rating:** 4+
-- **App Privacy:** Data Not Collected
+- **Age rating:** Update **Unrestricted Web Access** to **Yes** in App Store Connect (required because 1.2.0 adds the built-in `WKWebView` Mini-preview window).
+- **App Privacy:** Data Not Collected (optional Location Services stays strictly on-device; Mini-preview loads only user-clicked URLs in a private session by default).
 
 The full submission checklist and review guidance are in [APPSTORE.md](../../APPSTORE.md).

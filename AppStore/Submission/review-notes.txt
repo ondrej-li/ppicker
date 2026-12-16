@@ -1,18 +1,19 @@
-App under review: Profile Picker 1.0.0 (build 3).
+App under review: Profile Picker 1.2.0.
 
-Profile Picker is a menu bar app that becomes the default browser and routes links to a chosen browser/profile. There is no account, no login, and no network access. The app is a LSUIElement; it has no Dock icon. Launch it, or choose Settings… from its menu bar item, to open the settings window.
+Profile Picker is a menu bar utility (LSUIElement, no Dock icon) that acts as a smart default browser, URL cleaner, and lightweight link previewer. There is no account, no login, and no analytics or telemetry. Launch it, or choose Settings… from its menu bar icon, to open the settings window.
 
 To test:
-1. Open Profile Picker. The General pane opens on first launch (or launch it again).
-2. Click "Make Default Browser" and confirm the macOS prompt. (You can switch back in System Settings › Desktop & Dock › Default web browser.)
-3. Click any link in another app (Mail, Notes, Safari, etc.). With no rules, the picker appears; choose a browser or profile, or press Esc.
-4. Settings ▸ Rules: add a rule for a host or URL, e.g. host "*.example.com" → a browser/profile. Use "Test a link" to see the result.
-5. Settings ▸ General: set "When no rule matches" to a browser or "Show the picker".
-6. Settings ▸ General ▸ Settings file: Export Settings… writes a JSON file; Import Settings… reads it back and validates it before replacing anything.
+1. Open Profile Picker (General opens on first launch). Click "Make Default Browser" and confirm the macOS prompt.
+2. Settings ▸ Rules: add a rule matching a host, URL wildcard, URL regex, schedule (e.g. weekdays 9–5), or location radius, optionally attach a URL mutator (e.g. Upgrade HTTP to HTTPS or custom JS), and target any browser, profile, or installed app (e.g. Zoom, Notes, Safari). Use "Test a link" (including custom time/coordinates) to verify matching and URL rewriting.
+3. Settings ▸ URL Plugins: inspect built-in plugins (Strip Tracking, Upgrade HTTP to HTTPS, Unwrap Redirects), test a URL with ?utm_source=test&fbclid=123, or create a custom JavaScript plugin. All plugins run locally inside an isolated JavaScriptCore JSContext with no network, filesystem, or native access, and a 500 ms execution timeout. No scripts are downloaded remotely.
+4. Settings ▸ Mini-preview: configure window size, position, and privacy options, and click "Open Mini-preview" (or set General ▸ When no rule matches to "Mini-preview" and click a link). Use the toolbar's "Open in…" button (⌘O) or dropdown to hand the current page off to any full browser or app.
+5. Settings ▸ Browsers & Apps: add any non-browser app under "Other applications" to include it in the floating picker.
+6. Settings ▸ General ▸ Settings file: Export Settings… writes a validated JSON snapshot (including rules, URL plugins, Mini-preview settings, and custom apps); Import Settings… restores it.
 
-Browser profiles:
-The App Store build is sandboxed. macOS does not allow it to read another app's data or pass command-line arguments. For profile selection in Chrome, Brave, Edge or Vivaldi, the app offers an optional helper script. Settings ▸ Browsers ▸ Install Helper… opens Profile Picker's Application Scripts folder; click Install Helper to write the script there. The script only copies the browser's profile list and asks the browser to open a URL with a profile. Without it, link routing works; profile selection needs the helper. The helper is optional and never runs unless installed.
+Entitlements & privacy notes:
+• Network client (com.apple.security.network.client): used exclusively by the optional WKWebView Mini-preview window to load a URL the user explicitly opened in Mini-preview. Mini-preview uses a non-persistent (private) WKWebsiteDataStore by default. The app makes no background or telemetry network requests.
+• Location (com.apple.security.personal-information.location): completely optional. CoreLocation is never initialized and no permission prompt is shown unless the user creates a location-based rule or clicks "Use Current" in the rule editor. Coordinates stay strictly on-device in memory/local config and are never transmitted.
+• Optional Chromium profile helper: for profile selection in Chrome, Brave, Edge, or Vivaldi inside the App Sandbox, Settings ▸ Browsers & Apps ▸ Install Helper… lets the user install a small bundled shell script into Profile Picker's own Application Scripts folder (executed via NSUserUnixTask). The script only reads profile.info_cache and runs /usr/bin/open with --profile-directory. Everything else works without the helper.
 
 No special hardware or account is required. Requires macOS 26 or later.
-
 Support: https://ppicker.ondralinek.cz/support.html

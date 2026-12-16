@@ -348,10 +348,188 @@ nonisolated struct Rule: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A sandboxed JavaScript plugin that inspects and optionally rewrites incoming URLs
+/// before rules are evaluated and before the link is opened.
+nonisolated struct URLTransform: Codable, Hashable, Identifiable, Sendable {
+    static let stripTrackingBuiltInID = "builtin.strip-tracking"
+
+    var id = UUID()
+    /// Stable identifier for built-in plugins (e.g. `"builtin.strip-tracking"`), `nil` for user plugins.
+    var builtInID: String?
+    var name: String
+    var summary: String
+    var isEnabled: Bool
+    /// Sandboxed JavaScript source defining `function transform(url, context) { ... }`.
+    var script: String
+
+    var isBuiltIn: Bool { builtInID != nil }
+
+    init(
+        id: UUID = UUID(),
+        builtInID: String? = nil,
+        name: String,
+        summary: String = "",
+        isEnabled: Bool = true,
+        script: String
+    ) {
+        self.id = id
+        self.builtInID = builtInID
+        self.name = name
+        self.summary = summary
+        self.isEnabled = isEnabled
+        self.script = script
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        builtInID = try c.decodeIfPresent(String.self, forKey: .builtInID)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        script = try c.decodeIfPresent(String.self, forKey: .script) ?? ""
+    }
+
+    /// Built-in plugins installed by default.
+    static var defaults: [URLTransform] {
+        [stripTracking]
+    }
+
+    /// Built-in plugin that strips common analytics, ad-click and share tracking query parameters.
+    static var stripTracking: URLTransform {
+        URLTransform(
+            builtInID: stripTrackingBuiltInID,
+            name: "Strip Tracking",
+            summary: "Removes utm_*, fbclid, gclid, and other common tracking parameters.",
+            isEnabled: true,
+            script: stripTrackingScript
+        )
+    }
+
+    static func builtIn(for id: String) -> URLTransform? {
+        defaults.first { $0.builtInID == id }
+    }
+
+    static let stripTrackingScript = #"""
+    // Removes common analytics, ad-click, email, and share tracking parameters.
+    // Runs in a sandboxed JavaScript environment (no network or file access).
+
+    const EXACT_PARAMS = new Set([
+      // Ad click & attribution IDs
+      "fbclid", "gclid", "gclsrc", "gbraid", "wbraid", "dclid", "msclkid",
+      "twclid", "ttclid", "li_fat_id", "yclid", "wickedid", "epik",
+      "sccid", "sclid", "irclickid", "rdt_cid", "rb_clickid",
+      // Email & marketing automation
+      "mc_cid", "mc_eid", "mkt_tok", "_hsenc", "_hsmi", "hsctatracking",
+      "vero_id", "vero_conv", "oly_anon_id", "oly_enc_id", "s_cid",
+      "ml_subscriber", "ml_subscriber_hash",
+      // Analytics & social share tokens
+      "_ga", "_gl", "_gac", "_ke", "igshid", "igsh",
+      "ref_src", "ref_url", "_branch_match_id", "_branch_referrer",
+      "icid", "ncid", "cmpid",
+      "ga_source", "ga_medium", "ga_term", "ga_content", "ga_campaign", "ga_place",
+    ]);
+
+    const PREFIXES = ["utm_", "mtm_", "pk_", "hsa_"];
+
+    const HOST_PARAMS = [
+      { match: (h) => h === "youtube.com" || h.endsWith(".youtube.com") || h === "youtu.be",
+        params: new Set(["si", "feature", "pp"]) },
+      { match: (h) => h === "spotify.com" || h.endsWith(".spotify.com"),
+        params: new Set(["si", "nd", "dlsi"]) },
+      { match: (h) => h === "x.com" || h === "twitter.com" || h.endsWith(".twitter.com"),
+        params: new Set(["s", "t"]) },
+      { match: (h) => /(^|\.)amazon\.[a-z.]+$/.test(h),
+        params: new Set(["tag", "linkcode", "linkid", "ascsubtag", "ref_", "dib", "dib_tag", "psc"]),
+        prefixes: ["pd_rd_", "pf_rd_"] },
+    ];
+
+    function shouldStrip(key, hostRule) {
+      const k = key.toLowerCase();
+      if (EXACT_PARAMS.has(k)) return true;
+      for (const prefix of PREFIXES) {
+        if (k.startsWith(prefix)) return true;
+      }
+      if (hostRule) {
+        if (hostRule.params && hostRule.params.has(k)) return true;
+        if (hostRule.prefixes) {
+          for (const prefix of hostRule.prefixes) {
+            if (k.startsWith(prefix)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function transform(url, context) {
+      const u = new URL(url);
+      if (!u.search) return url;
+
+      const host = u.hostname.toLowerCase();
+      const hostRule = HOST_PARAMS.find((r) => r.match(host));
+
+      const toDelete = [];
+      for (const key of u.searchParams.keys()) {
+        if (shouldStrip(key, hostRule)) {
+          toDelete.push(key);
+        }
+      }
+      if (toDelete.length === 0) return url;
+
+      for (const key of toDelete) {
+        u.searchParams.delete(key);
+      }
+      return u.toString();
+    }
+    """#
+
+    static let starterTemplateScript = #"""
+    // Return a modified URL string, or null/undefined to leave the link unchanged.
+    // Available: new URL(url), u.searchParams, context.sourceApp, console.log(...)
+    function transform(url, context) {
+      const u = new URL(url);
+      // Example: rewrite reddit.com to old.reddit.com
+      // if (u.hostname === "www.reddit.com" || u.hostname === "reddit.com") {
+      //   u.hostname = "old.reddit.com";
+      //   return u.toString();
+      // }
+      return url;
+    }
+    """#
+
+    static let unwrapRedirectTemplateScript = #"""
+    // Unwraps redirect links such as Google's /url?q=...
+    function transform(url, context) {
+      const u = new URL(url);
+      if ((u.hostname === "www.google.com" || u.hostname === "google.com") && u.pathname === "/url") {
+        const target = u.searchParams.get("q") || u.searchParams.get("url");
+        if (target && /^https?:\/\//i.test(target)) {
+          return target;
+        }
+      }
+      return url;
+    }
+    """#
+
+    static let rewriteHostTemplateScript = #"""
+    // Redirects a host to an alternative frontend or domain.
+    function transform(url, context) {
+      const u = new URL(url);
+      if (u.hostname === "www.reddit.com" || u.hostname === "reddit.com") {
+        u.hostname = "old.reddit.com";
+        return u.toString();
+      }
+      return url;
+    }
+    """#
+}
+
 /// Everything the user configures. Persisted as JSON.
 nonisolated struct Config: Codable, Equatable, Sendable {
     /// Checked top to bottom; the first enabled rule whose conditions all match wins.
     var rules: [Rule] = []
+    /// Sandboxed JavaScript URL transforms run top to bottom before rule matching.
+    var urlTransforms: [URLTransform] = URLTransform.defaults
     /// What happens when no rule matches.
     var fallback: LinkAction = .showPicker
     /// Browsers, profiles or apps not shown in the picker.
@@ -367,6 +545,7 @@ nonisolated struct Config: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        urlTransforms = try c.decodeIfPresent([URLTransform].self, forKey: .urlTransforms) ?? URLTransform.defaults
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
         hiddenTargets = try c.decodeIfPresent(Set<Target>.self, forKey: .hiddenTargets) ?? []
         customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []

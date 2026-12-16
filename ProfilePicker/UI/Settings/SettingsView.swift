@@ -7,13 +7,14 @@ struct SettingsView: View {
     @State private var section: Section? = .general
 
     enum Section: String, CaseIterable, Identifiable {
-        case general, browsers, rules
+        case general, browsers, urlPlugins, rules
         var id: Self { self }
 
         var title: String {
             switch self {
             case .general: "General"
             case .browsers: "Browsers & Apps"
+            case .urlPlugins: "URL Plugins"
             case .rules: "Rules"
             }
         }
@@ -22,6 +23,7 @@ struct SettingsView: View {
             switch self {
             case .general: "gearshape"
             case .browsers: "globe"
+            case .urlPlugins: "wand.and.stars"
             case .rules: "arrow.triangle.branch"
             }
         }
@@ -37,6 +39,7 @@ struct SettingsView: View {
             switch section ?? .general {
             case .general: GeneralSettingsView(state: state)
             case .browsers: BrowsersSettingsView(state: state)
+            case .urlPlugins: URLTransformsSettingsView(state: state)
             case .rules: RulesSettingsView(state: state)
             }
         }

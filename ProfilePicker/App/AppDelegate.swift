@@ -77,30 +77,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func route(_ request: LinkRequest) {
+        let transformed = URLTransformEngine.apply(
+            state.config.urlTransforms,
+            to: request.url,
+            sourceBundleID: request.source?.bundleID
+        )
+        for error in transformed.errors {
+            logger.error("URL plugin “\(error.pluginName, privacy: .public)” failed: \(error.message, privacy: .public)")
+        }
+
+        var effectiveRequest = request
+        effectiveRequest.url = transformed.url
+
         let context = RuleContext(
             date: Date(),
             calendar: .current,
             location: state.locationMonitor.currentLocation
         )
-        let action: LinkAction = request.forcePicker
+        let action: LinkAction = effectiveRequest.forcePicker
             ? .showPicker
             : RuleEngine.decide(
-                url: request.url,
-                sourceBundleID: request.source?.bundleID,
+                url: effectiveRequest.url,
+                sourceBundleID: effectiveRequest.source?.bundleID,
                 config: state.config,
                 context: context
             ).action
-        logger.notice("Link \(request.url.absoluteString, privacy: .private) from \(request.source?.bundleID ?? "unknown app", privacy: .public) → \(String(describing: action), privacy: .public)")
+        let transformNote = transformed.didChange
+            ? " [transformed by: \(transformed.appliedTransforms.joined(separator: ", "))]"
+            : ""
+        logger.notice("Link \(effectiveRequest.url.absoluteString, privacy: .private)\(transformNote, privacy: .public) from \(effectiveRequest.source?.bundleID ?? "unknown app", privacy: .public) → \(String(describing: action), privacy: .public)")
 
         switch action {
         case .showPicker:
-            picker.show(request)
+            picker.show(effectiveRequest)
         case .open(let target):
             Task {
                 do {
-                    try await Launcher.open(request.url, in: target, helper: state.helper)
+                    try await Launcher.open(effectiveRequest.url, in: target, helper: state.helper)
                 } catch {
-                    picker.show(request)
+                    picker.show(effectiveRequest)
                 }
             }
         }

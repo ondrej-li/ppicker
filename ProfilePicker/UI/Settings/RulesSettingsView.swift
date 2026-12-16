@@ -252,16 +252,30 @@ struct RulesSettingsView: View {
     private var testResult: some View {
         let trimmed = testURL.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty, let url = URL(string: trimmed.contains("://") ? trimmed : "https://\(trimmed)") {
+            let transformed = URLTransformEngine.apply(
+                state.config.urlTransforms,
+                to: url,
+                sourceBundleID: testSource
+            )
             let decision = RuleEngine.decide(
-                url: url,
+                url: transformed.url,
                 sourceBundleID: testSource,
                 config: state.config,
                 context: testContext
             )
-            HStack(spacing: 6) {
-                Text(state.describe(decision.action)).fontWeight(.medium)
-                Text(decision.rule.map { "(rule “\($0.name)”)" } ?? "(no rule matches)")
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(state.describe(decision.action)).fontWeight(.medium)
+                    Text(decision.rule.map { "(rule “\($0.name)”)" } ?? "(no rule matches)")
+                        .foregroundStyle(.secondary)
+                }
+                if transformed.didChange {
+                    Text("URL rewritten by \(transformed.appliedTransforms.joined(separator: ", ")): \(transformed.url.absoluteString)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
         } else {
             Text("Type a link to see where it would open.")

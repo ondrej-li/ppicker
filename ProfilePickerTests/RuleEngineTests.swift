@@ -308,6 +308,10 @@ import Testing
         ]
         config.hiddenTargets = [Target(bundleID: "com.apple.Safari")]
         config.customApps = ["us.zoom.xos", "com.figma.Desktop"]
+        config.urlTransforms = [
+            .stripTracking,
+            URLTransform(name: "Old Reddit", summary: "Use old.reddit.com", isEnabled: true, script: URLTransform.rewriteHostTemplateScript),
+        ]
         let decoded = try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(config))
         #expect(decoded == config)
         #expect(decoded.usesLocationRules)
@@ -318,6 +322,7 @@ import Testing
         let decoded = try JSONDecoder().decode(Config.self, from: Data(#"{ "rules": [] }"#.utf8))
         #expect(decoded.fallback == .showPicker)
         #expect(decoded.customApps.isEmpty)
+        #expect(decoded.urlTransforms.map(\.builtInID) == [URLTransform.stripTrackingBuiltInID])
         #expect(decoded.showMenuBarIcon)
         #expect(!decoded.usesLocationRules)
     }

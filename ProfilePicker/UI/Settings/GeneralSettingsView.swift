@@ -76,7 +76,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Settings file")
             } footer: {
-                Text("Export your rules, fallback, hidden browsers, added apps and menu bar setting as JSON. "
+                Text("Export your rules, URL plugins, fallback, hidden browsers, added apps and menu bar setting as JSON. "
                      + "Import replaces those settings. Profile names, emails and the previous default browser are not included.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

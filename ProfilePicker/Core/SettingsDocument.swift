@@ -6,6 +6,7 @@ import Foundation
 /// default on *this* Mac, not a preference. `applied(to:)` keeps the current value.
 nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     var rules: [Rule]
+    var urlTransforms: [URLTransform]
     var fallback: LinkAction
     var hiddenTargets: [Target]
     var customApps: [String]
@@ -13,6 +14,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 
     init(config: Config) {
         rules = config.rules
+        urlTransforms = config.urlTransforms
         fallback = config.fallback
         hiddenTargets = config.hiddenTargets.sorted {
             if $0.bundleID != $1.bundleID { return $0.bundleID < $1.bundleID }
@@ -24,12 +26,14 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 
     init(
         rules: [Rule] = [],
+        urlTransforms: [URLTransform] = URLTransform.defaults,
         fallback: LinkAction = .showPicker,
         hiddenTargets: [Target] = [],
         customApps: [String] = [],
         showMenuBarIcon: Bool = true
     ) {
         self.rules = rules
+        self.urlTransforms = urlTransforms
         self.fallback = fallback
         self.hiddenTargets = hiddenTargets
         self.customApps = customApps
@@ -39,6 +43,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        urlTransforms = try c.decodeIfPresent([URLTransform].self, forKey: .urlTransforms) ?? URLTransform.defaults
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
         hiddenTargets = try c.decodeIfPresent([Target].self, forKey: .hiddenTargets) ?? []
         customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []
@@ -64,16 +69,25 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 
     /// Applies the portable fields to `config` and keeps the machine-local previous default browser.
     ///
-    /// Rule and condition identities are regenerated so a hand-edited file with duplicate IDs cannot
-    /// confuse SwiftUI's `ForEach`.
+    /// Rule, condition and plugin identities are regenerated so a hand-edited file with duplicate IDs
+    /// cannot confuse SwiftUI's `ForEach`.
     func applied(to config: Config) -> Config {
         var result = config
         result.rules = rules.map { Self.imported($0) }
+        result.urlTransforms = urlTransforms.map { Self.imported($0) }
         result.fallback = Self.normalized(fallback)
         result.hiddenTargets = Set(hiddenTargets.map { Self.normalized($0) })
         result.customApps = Self.normalizedApps(customApps)
         result.showMenuBarIcon = showMenuBarIcon
         return result
+    }
+
+    private static func imported(_ transform: URLTransform) -> URLTransform {
+        var copy = transform
+        copy.id = UUID()
+        copy.name = transform.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.summary = transform.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        return copy
     }
 
     private static func isBlank(_ target: Target) -> Bool {
@@ -138,7 +152,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
 /// future version instead of silently dropping fields it does not understand.
 nonisolated struct SettingsDocument: Codable, Equatable, Sendable {
     static let format = "cz.ondralinek.ppicker.settings"
-    static let currentVersion = 2
+    static let currentVersion = 3
 
     var format: String
     var version: Int

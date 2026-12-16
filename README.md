@@ -18,6 +18,7 @@ sandboxed and uses the optional helper instead.
 Profile Picker is a small macOS app that you set as your default browser. When you click a link in any app, Profile Picker either opens it straight away according to your rules ("links from Slack open in Brave, *Work* profile") or shows a picker next to the mouse so you can choose a browser and profile.
 
 - Works with Chromium browsers' profiles (Chrome, Brave, Edge, Vivaldi, Chromium), any other browser (Safari, Firefox, …), and any other installed macOS application (Zoom, Figma, Spotify, Slack, …).
+- **URL manipulation plugins** run in a sandboxed JavaScript (`JavaScriptCore`) runtime before rules are evaluated — ships with a built-in **Strip Tracking** plugin (`utm_*`, `fbclid`, `gclid`, etc.) and supports custom user-written JS plugins.
 - Rules match on the **app the link was clicked in**, the **host**, the **URL** (`*` wildcards or **regular expressions**), a **time schedule** (e.g. working days 09:00–17:00, weekends, or overnight windows), or your **location** (within or outside a radius).
 - When no rule matches: show the picker, open a specific profile, open a browser normally, or open another application.
 - The picker is keyboard friendly: `1`–`9` to choose, arrows and Return, `⌘C` to copy the link, Esc to cancel. Hold **⌥ Option** while clicking a link to always get the picker.
@@ -134,6 +135,7 @@ create the app record (required before the first upload).
 | `ProfilePicker/App/AppDelegate.swift` | Receives links (`kAEGetURL` Apple Event), works out the source app, routes the link; menu bar item; settings window |
 | `ProfilePicker/App/AppState.swift` | Settings (saved as JSON in the app container), default-browser status, launch at login |
 | `ProfilePicker/Core/RuleEngine.swift` | Rule matching (wildcards, regex, schedules, location) (pure, unit tested) |
+| `ProfilePicker/Core/URLTransformEngine.swift` | Sandboxed JavaScriptCore URL plugin runtime (Strip Tracking + custom JS plugins) |
 | `ProfilePicker/Core/LocationMonitor.swift` | Optional on-demand CoreLocation monitoring for location rules |
 | `ProfilePicker/Core/SettingsDocument.swift` | Versioned JSON export/import envelope for settings |
 | `ProfilePicker/Core/Profiles.swift` | Known Chromium browsers and their data folders; `Local State` parsing |

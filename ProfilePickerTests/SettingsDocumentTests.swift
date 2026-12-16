@@ -32,6 +32,10 @@ import Testing
             Target(bundleID: "com.apple.Safari"),
         ]
         config.customApps = ["us.zoom.xos", "com.figma.Desktop"]
+        config.urlTransforms = [
+            .stripTracking,
+            URLTransform(name: "Unwrap", summary: "Unwrap Google redirects", isEnabled: false, script: URLTransform.unwrapRedirectTemplateScript),
+        ]
         config.showMenuBarIcon = false
         config.systemBrowserID = "com.apple.Safari"
         return config
@@ -47,6 +51,7 @@ import Testing
 
         let snapshot = try SettingsDocument.decode(data)
         #expect(snapshot.rules == config.rules)
+        #expect(snapshot.urlTransforms == config.urlTransforms)
         #expect(snapshot.fallback == config.fallback)
         #expect(Set(snapshot.hiddenTargets) == config.hiddenTargets)
         #expect(snapshot.customApps == config.customApps)

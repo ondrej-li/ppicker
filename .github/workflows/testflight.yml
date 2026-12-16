@@ -155,26 +155,9 @@ jobs:
           echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
           echo "using build number $build_number"
 
-      - name: Archive
-        run: |
-          set -euo pipefail
-          xcodebuild \
-            -project ProfilePicker.xcodeproj \
-            -scheme ProfilePicker \
-            -configuration AppStore \
-            -destination 'generic/platform=macOS' \
-            -archivePath build/ProfilePicker.xcarchive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$PWD/private_keys/AuthKey_${APP_CONNECT_KEY_ID}.p8" \
-            -authenticationKeyID "${APP_CONNECT_KEY_ID}" \
-            -authenticationKeyIssuerID "${APP_CONNECT_ISSUER_ID}" \
-            DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
-            CURRENT_PROJECT_VERSION="${BUILD_NUMBER}" \
-            archive
-
-      # Cloud signing refuses to hand an API-key-driven export a distribution
-      # profile ("Cloud signing permission error"), so the profile is made from
-      # the certificate this run already holds and the export is manual.
+      # Install the Mac App Store profile BEFORE archiving so both `archive` and
+      # `exportArchive` use manual signing with the long-lived Apple Distribution
+      # certificate in the keychain and never create ephemeral Mac Development certs.
       - name: Install the Mac App Store profile
         env:
           APP_CONNECT_KEY_P8: ${{ secrets.APP_CONNECT_KEY_P8 }}
@@ -184,6 +167,22 @@ jobs:
           mkdir -p build
           python3 ci/appstore-profile.py cz.ondralinek.ppicker "$CERT_ID" build/ExportOptions.plist
 
+      - name: Archive
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ProfilePicker.xcodeproj \
+            -scheme ProfilePicker \
+            -configuration AppStore \
+            -destination 'generic/platform=macOS' \
+            -archivePath build/ProfilePicker.xcarchive \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="${APPLE_TEAM_ID}" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="CI cz.ondralinek.ppicker Mac App Store" \
+            CURRENT_PROJECT_VERSION="${BUILD_NUMBER}" \
+            archive
+
       - name: Export for the Mac App Store
         run: |
           set -euo pipefail
@@ -191,11 +190,7 @@ jobs:
             -exportArchive \
             -archivePath build/ProfilePicker.xcarchive \
             -exportPath build/export \
-            -exportOptionsPlist build/ExportOptions.plist \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$PWD/private_keys/AuthKey_${APP_CONNECT_KEY_ID}.p8" \
-            -authenticationKeyID "${APP_CONNECT_KEY_ID}" \
-            -authenticationKeyIssuerID "${APP_CONNECT_ISSUER_ID}"
+            -exportOptionsPlist build/ExportOptions.plist
 
       - name: Upload to TestFlight
         if: ${{ env.SHOULD_UPLOAD == 'true' }}

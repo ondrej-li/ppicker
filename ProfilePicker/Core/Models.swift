@@ -323,18 +323,86 @@ nonisolated struct Condition: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A URL mutator attached to a specific rule (either a shared plugin from the library
+/// or an inline custom JavaScript plugin owned by the rule).
+nonisolated struct RuleTransform: Codable, Hashable, Identifiable, Sendable {
+    var id = UUID()
+    /// Reference to a plugin in `Config.urlTransforms`, when using a shared plugin.
+    var pluginID: UUID?
+    /// Fallback identifier for built-in plugins (survives reset/import).
+    var builtInID: String?
+    /// Inline custom JavaScript plugin owned solely by this rule.
+    var inlineTransform: URLTransform?
+
+    var isInline: Bool { inlineTransform != nil }
+
+    init(
+        id: UUID = UUID(),
+        pluginID: UUID? = nil,
+        builtInID: String? = nil,
+        inlineTransform: URLTransform? = nil
+    ) {
+        self.id = id
+        self.pluginID = pluginID
+        self.builtInID = builtInID
+        self.inlineTransform = inlineTransform
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        pluginID = try c.decodeIfPresent(UUID.self, forKey: .pluginID)
+        builtInID = try c.decodeIfPresent(String.self, forKey: .builtInID)
+        inlineTransform = try c.decodeIfPresent(URLTransform.self, forKey: .inlineTransform)
+    }
+
+    static func plugin(_ transform: URLTransform) -> RuleTransform {
+        RuleTransform(pluginID: transform.id, builtInID: transform.builtInID, inlineTransform: nil)
+    }
+
+    static func inline(_ transform: URLTransform) -> RuleTransform {
+        RuleTransform(pluginID: nil, builtInID: nil, inlineTransform: transform)
+    }
+
+    /// Resolves this rule mutator to the executable `URLTransform`.
+    func resolve(in library: [URLTransform]) -> URLTransform? {
+        if let inlineTransform {
+            return inlineTransform
+        }
+        if let pluginID, let match = library.first(where: { $0.id == pluginID }) {
+            return match
+        }
+        if let builtInID {
+            if let match = library.first(where: { $0.builtInID == builtInID }) {
+                return match
+            }
+            return URLTransform.builtIn(for: builtInID)
+        }
+        return nil
+    }
+}
+
 /// "When all of these conditions match, do this."
 nonisolated struct Rule: Codable, Hashable, Identifiable, Sendable {
     var id = UUID()
     var name: String
     var isEnabled: Bool = true
     var conditions: [Condition]
+    /// URL mutators applied only when this rule matches (after global URL plugins).
+    var urlTransforms: [RuleTransform] = []
     var action: LinkAction
 
-    init(name: String, isEnabled: Bool = true, conditions: [Condition], action: LinkAction) {
+    init(
+        name: String,
+        isEnabled: Bool = true,
+        conditions: [Condition],
+        urlTransforms: [RuleTransform] = [],
+        action: LinkAction
+    ) {
         self.name = name
         self.isEnabled = isEnabled
         self.conditions = conditions
+        self.urlTransforms = urlTransforms
         self.action = action
     }
 
@@ -344,6 +412,7 @@ nonisolated struct Rule: Codable, Hashable, Identifiable, Sendable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         conditions = try c.decodeIfPresent([Condition].self, forKey: .conditions) ?? []
+        urlTransforms = try c.decodeIfPresent([RuleTransform].self, forKey: .urlTransforms) ?? []
         action = try c.decodeIfPresent(LinkAction.self, forKey: .action) ?? .showPicker
     }
 }
@@ -352,6 +421,8 @@ nonisolated struct Rule: Codable, Hashable, Identifiable, Sendable {
 /// before rules are evaluated and before the link is opened.
 nonisolated struct URLTransform: Codable, Hashable, Identifiable, Sendable {
     static let stripTrackingBuiltInID = "builtin.strip-tracking"
+    static let httpToHTTPSBuiltInID = "builtin.http-to-https"
+    static let unwrapRedirectsBuiltInID = "builtin.unwrap-redirects"
 
     var id = UUID()
     /// Stable identifier for built-in plugins (e.g. `"builtin.strip-tracking"`), `nil` for user plugins.
@@ -392,7 +463,7 @@ nonisolated struct URLTransform: Codable, Hashable, Identifiable, Sendable {
 
     /// Built-in plugins installed by default.
     static var defaults: [URLTransform] {
-        [stripTracking]
+        [stripTracking, httpToHTTPS, unwrapRedirects]
     }
 
     /// Built-in plugin that strips common analytics, ad-click and share tracking query parameters.
@@ -403,6 +474,28 @@ nonisolated struct URLTransform: Codable, Hashable, Identifiable, Sendable {
             summary: "Removes utm_*, fbclid, gclid, and other common tracking parameters.",
             isEnabled: true,
             script: stripTrackingScript
+        )
+    }
+
+    /// Built-in plugin that upgrades `http://` links to `https://`, skipping local/private hosts.
+    static var httpToHTTPS: URLTransform {
+        URLTransform(
+            builtInID: httpToHTTPSBuiltInID,
+            name: "Upgrade HTTP to HTTPS",
+            summary: "Upgrades http:// links to https:// (skips localhost and local network addresses).",
+            isEnabled: false,
+            script: httpToHTTPSScript
+        )
+    }
+
+    /// Built-in plugin that unwraps common redirect links (Google, Outlook SafeLinks, Facebook, Slack).
+    static var unwrapRedirects: URLTransform {
+        URLTransform(
+            builtInID: unwrapRedirectsBuiltInID,
+            name: "Unwrap Redirects",
+            summary: "Extracts the destination URL from Google, Outlook SafeLinks, Facebook, and Slack redirects.",
+            isEnabled: false,
+            script: unwrapRedirectTemplateScript
         )
     }
 
@@ -483,6 +576,32 @@ nonisolated struct URLTransform: Codable, Hashable, Identifiable, Sendable {
     }
     """#
 
+    static let httpToHTTPSScript = #"""
+    // Upgrades http:// links to https://, skipping localhost and private LAN addresses.
+    function isLocalHost(host) {
+      const h = host.toLowerCase();
+      if (!h || h === "localhost" || h === "::1" || h === "[::1]") return true;
+      if (h.endsWith(".local") || h.endsWith(".localhost") || h.endsWith(".internal")) return true;
+      if (!h.includes(".")) return true; // single-label intranet hostname
+      if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)) return true;
+      if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+      if (/^169\.254\./.test(h)) return true;
+      return false;
+    }
+
+    function transform(url, context) {
+      const u = new URL(url);
+      if (u.protocol !== "http:" || isLocalHost(u.hostname)) {
+        return url;
+      }
+      u.protocol = "https:";
+      if (u.port === "80") {
+        u.port = "";
+      }
+      return u.toString();
+    }
+    """#
+
     static let starterTemplateScript = #"""
     // Return a modified URL string, or null/undefined to leave the link unchanged.
     // Available: new URL(url), u.searchParams, context.sourceApp, console.log(...)
@@ -498,15 +617,37 @@ nonisolated struct URLTransform: Codable, Hashable, Identifiable, Sendable {
     """#
 
     static let unwrapRedirectTemplateScript = #"""
-    // Unwraps redirect links such as Google's /url?q=...
+    // Unwraps redirect links from Google, Outlook SafeLinks, Facebook/Instagram, and Slack.
+    function extractHTTP(candidate) {
+      if (!candidate || typeof candidate !== "string") return null;
+      const trimmed = candidate.trim();
+      return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+    }
+
     function transform(url, context) {
       const u = new URL(url);
-      if ((u.hostname === "www.google.com" || u.hostname === "google.com") && u.pathname === "/url") {
-        const target = u.searchParams.get("q") || u.searchParams.get("url");
-        if (target && /^https?:\/\//i.test(target)) {
-          return target;
-        }
+      const h = u.hostname.toLowerCase();
+
+      // Google /url?q=... or /url?url=...
+      if ((h === "google.com" || h.endsWith(".google.com")) && u.pathname === "/url") {
+        return extractHTTP(u.searchParams.get("q") || u.searchParams.get("url")) || url;
       }
+
+      // Microsoft Outlook SafeLinks
+      if (h.endsWith(".safelinks.protection.outlook.com")) {
+        return extractHTTP(u.searchParams.get("url")) || url;
+      }
+
+      // Facebook / Instagram outbound redirectors
+      if ((h === "l.facebook.com" || h === "lm.facebook.com" || h === "l.instagram.com") && u.pathname === "/l.php") {
+        return extractHTTP(u.searchParams.get("u")) || url;
+      }
+
+      // Slack redirector
+      if (h === "slack-redir.net" && u.pathname === "/link") {
+        return extractHTTP(u.searchParams.get("url")) || url;
+      }
+
       return url;
     }
     """#
@@ -530,6 +671,8 @@ nonisolated struct Config: Codable, Equatable, Sendable {
     var rules: [Rule] = []
     /// Sandboxed JavaScript URL transforms run top to bottom before rule matching.
     var urlTransforms: [URLTransform] = URLTransform.defaults
+    /// Built-in URL plugins the user explicitly deleted, so updates do not re-add them.
+    var dismissedBuiltInTransforms: Set<String> = []
     /// What happens when no rule matches.
     var fallback: LinkAction = .showPicker
     /// Browsers, profiles or apps not shown in the picker.
@@ -546,6 +689,7 @@ nonisolated struct Config: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
         urlTransforms = try c.decodeIfPresent([URLTransform].self, forKey: .urlTransforms) ?? URLTransform.defaults
+        dismissedBuiltInTransforms = try c.decodeIfPresent(Set<String>.self, forKey: .dismissedBuiltInTransforms) ?? []
         fallback = try c.decodeIfPresent(LinkAction.self, forKey: .fallback) ?? .showPicker
         hiddenTargets = try c.decodeIfPresent(Set<Target>.self, forKey: .hiddenTargets) ?? []
         customApps = try c.decodeIfPresent([String].self, forKey: .customApps) ?? []

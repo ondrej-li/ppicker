@@ -38,6 +38,24 @@ final class AppState {
         } else {
             config = Config()
         }
+        seedMissingBuiltInTransforms()
+    }
+
+    /// Appends newly shipped built-in URL plugins (disabled unless default-enabled) without
+    /// re-adding any built-in the user explicitly deleted.
+    private func seedMissingBuiltInTransforms() {
+        let existing = Set(config.urlTransforms.compactMap(\.builtInID))
+        var additions: [URLTransform] = []
+        for builtIn in URLTransform.defaults {
+            guard let id = builtIn.builtInID,
+                  !existing.contains(id),
+                  !config.dismissedBuiltInTransforms.contains(id)
+            else { continue }
+            additions.append(builtIn)
+        }
+        if !additions.isEmpty {
+            config.urlTransforms.append(contentsOf: additions)
+        }
     }
 
     func start() {

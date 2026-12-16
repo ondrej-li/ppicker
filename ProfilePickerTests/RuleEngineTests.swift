@@ -322,7 +322,11 @@ import Testing
         let decoded = try JSONDecoder().decode(Config.self, from: Data(#"{ "rules": [] }"#.utf8))
         #expect(decoded.fallback == .showPicker)
         #expect(decoded.customApps.isEmpty)
-        #expect(decoded.urlTransforms.map(\.builtInID) == [URLTransform.stripTrackingBuiltInID])
+        #expect(decoded.urlTransforms.map(\.builtInID) == [
+            URLTransform.stripTrackingBuiltInID,
+            URLTransform.httpToHTTPSBuiltInID,
+            URLTransform.unwrapRedirectsBuiltInID,
+        ])
         #expect(decoded.showMenuBarIcon)
         #expect(!decoded.usesLocationRules)
     }

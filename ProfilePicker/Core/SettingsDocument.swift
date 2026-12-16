@@ -73,8 +73,13 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
     /// cannot confuse SwiftUI's `ForEach`.
     func applied(to config: Config) -> Config {
         var result = config
-        result.rules = rules.map { Self.imported($0) }
-        result.urlTransforms = urlTransforms.map { Self.imported($0) }
+        var pluginIDMap: [UUID: UUID] = [:]
+        result.urlTransforms = urlTransforms.map { transform in
+            let imported = Self.imported(transform)
+            pluginIDMap[transform.id] = imported.id
+            return imported
+        }
+        result.rules = rules.map { Self.imported($0, pluginIDMap: pluginIDMap) }
         result.fallback = Self.normalized(fallback)
         result.hiddenTargets = Set(hiddenTargets.map { Self.normalized($0) })
         result.customApps = Self.normalizedApps(customApps)
@@ -105,7 +110,7 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
         return result
     }
 
-    private static func imported(_ rule: Rule) -> Rule {
+    private static func imported(_ rule: Rule, pluginIDMap: [UUID: UUID]) -> Rule {
         var copy = rule
         copy.id = UUID()
         copy.name = rule.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -122,6 +127,17 @@ nonisolated struct SettingsSnapshot: Codable, Equatable, Sendable {
             if var location = copy.location {
                 location.name = location.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 copy.location = location
+            }
+            return copy
+        }
+        copy.urlTransforms = rule.urlTransforms.map { item in
+            var copy = item
+            copy.id = UUID()
+            if let oldPluginID = item.pluginID, let mapped = pluginIDMap[oldPluginID] {
+                copy.pluginID = mapped
+            }
+            if let inline = item.inlineTransform {
+                copy.inlineTransform = imported(inline)
             }
             return copy
         }

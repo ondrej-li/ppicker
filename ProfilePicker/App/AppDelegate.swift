@@ -77,37 +77,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func route(_ request: LinkRequest) {
-        let transformed = URLTransformEngine.apply(
+        let sourceID = request.source?.bundleID
+        let globalTransformed = URLTransformEngine.apply(
             state.config.urlTransforms,
             to: request.url,
-            sourceBundleID: request.source?.bundleID
+            sourceBundleID: sourceID
         )
-        for error in transformed.errors {
+        for error in globalTransformed.errors {
             logger.error("URL plugin “\(error.pluginName, privacy: .public)” failed: \(error.message, privacy: .public)")
         }
-
-        var effectiveRequest = request
-        effectiveRequest.url = transformed.url
 
         let context = RuleContext(
             date: Date(),
             calendar: .current,
             location: state.locationMonitor.currentLocation
         )
-        let action: LinkAction = effectiveRequest.forcePicker
-            ? .showPicker
+        let decision: RuleEngine.Decision = request.forcePicker
+            ? RuleEngine.Decision(action: .showPicker, rule: nil)
             : RuleEngine.decide(
-                url: effectiveRequest.url,
-                sourceBundleID: effectiveRequest.source?.bundleID,
+                url: globalTransformed.url,
+                sourceBundleID: sourceID,
                 config: state.config,
                 context: context
-            ).action
-        let transformNote = transformed.didChange
-            ? " [transformed by: \(transformed.appliedTransforms.joined(separator: ", "))]"
-            : ""
-        logger.notice("Link \(effectiveRequest.url.absoluteString, privacy: .private)\(transformNote, privacy: .public) from \(effectiveRequest.source?.bundleID ?? "unknown app", privacy: .public) → \(String(describing: action), privacy: .public)")
+            )
 
-        switch action {
+        var finalURL = globalTransformed.url
+        var appliedTransforms = globalTransformed.appliedTransforms
+
+        if let matchedRule = decision.rule, !matchedRule.urlTransforms.isEmpty {
+            let ruleTransformed = URLTransformEngine.applyRuleTransforms(
+                matchedRule.urlTransforms,
+                library: state.config.urlTransforms,
+                to: finalURL,
+                sourceBundleID: sourceID
+            )
+            for error in ruleTransformed.errors {
+                logger.error("Rule URL plugin “\(error.pluginName, privacy: .public)” failed: \(error.message, privacy: .public)")
+            }
+            finalURL = ruleTransformed.url
+            appliedTransforms.append(contentsOf: ruleTransformed.appliedTransforms)
+        }
+
+        var effectiveRequest = request
+        effectiveRequest.url = finalURL
+
+        let transformNote = finalURL != request.url
+            ? " [transformed by: \(appliedTransforms.joined(separator: ", "))]"
+            : ""
+        logger.notice("Link \(effectiveRequest.url.absoluteString, privacy: .private)\(transformNote, privacy: .public) from \(sourceID ?? "unknown app", privacy: .public) → \(String(describing: decision.action), privacy: .public)")
+
+        switch decision.action {
         case .showPicker:
             picker.show(effectiveRequest)
         case .open(let target):

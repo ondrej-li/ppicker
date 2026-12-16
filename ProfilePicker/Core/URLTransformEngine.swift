@@ -46,7 +46,7 @@ nonisolated enum URLTransformEngine {
         "vbscript",
     ]
 
-    /// Runs all enabled plugins top to bottom, feeding each output URL into the next plugin.
+    /// Runs all enabled global plugins top to bottom, feeding each output URL into the next plugin.
     /// Any failing or timed-out plugin is skipped safely without breaking link routing.
     static func apply(
         _ transforms: [URLTransform],
@@ -54,11 +54,39 @@ nonisolated enum URLTransformEngine {
         sourceBundleID: String? = nil,
         timeoutPerPlugin: TimeInterval = 0.5
     ) -> PipelineResult {
+        let active = transforms.filter(\.isEnabled)
+        return runPipeline(active, to: url, sourceBundleID: sourceBundleID, timeoutPerPlugin: timeoutPerPlugin)
+    }
+
+    /// Runs URL mutators attached to a matched rule, in order.
+    /// Shared library plugins run for the matched rule even when disabled globally; inline plugins
+    /// run when their `isEnabled` flag is true.
+    static func applyRuleTransforms(
+        _ ruleTransforms: [RuleTransform],
+        library: [URLTransform],
+        to url: URL,
+        sourceBundleID: String? = nil,
+        timeoutPerPlugin: TimeInterval = 0.5
+    ) -> PipelineResult {
+        let resolved: [URLTransform] = ruleTransforms.compactMap { item in
+            guard let transform = item.resolve(in: library) else { return nil }
+            if item.isInline, !transform.isEnabled { return nil }
+            return transform
+        }
+        return runPipeline(resolved, to: url, sourceBundleID: sourceBundleID, timeoutPerPlugin: timeoutPerPlugin)
+    }
+
+    private static func runPipeline(
+        _ transforms: [URLTransform],
+        to url: URL,
+        sourceBundleID: String?,
+        timeoutPerPlugin: TimeInterval
+    ) -> PipelineResult {
         var current = url
         var applied: [String] = []
         var errors: [PluginError] = []
 
-        for transform in transforms where transform.isEnabled {
+        for transform in transforms {
             let trimmedScript = transform.script.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedScript.isEmpty else { continue }
 

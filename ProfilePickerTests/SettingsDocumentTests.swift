@@ -75,6 +75,36 @@ import Testing
         #expect(applied.systemBrowserID == "com.apple.Safari")
     }
 
+    @Test func applyingRemapsPerRulePluginReferencesAcrossRegeneratedIDs() {
+        var config = Config()
+        let customPlugin = URLTransform(
+            name: "Custom Rewriter",
+            isEnabled: false,
+            script: URLTransform.rewriteHostTemplateScript
+        )
+        config.urlTransforms = [.stripTracking, customPlugin]
+        config.rules = [
+            Rule(
+                name: "Reddit",
+                conditions: [Condition(field: .host, pattern: "*.reddit.com")],
+                urlTransforms: [
+                    .plugin(customPlugin),
+                    .inline(URLTransform(name: "Inline", script: URLTransform.starterTemplateScript)),
+                ],
+                action: .showPicker
+            ),
+        ]
+
+        let applied = SettingsSnapshot(config: config).applied(to: Config())
+        let importedCustom = applied.urlTransforms.first { $0.name == "Custom Rewriter" }
+        let importedRef = applied.rules.first?.urlTransforms.first
+        #expect(importedCustom != nil)
+        #expect(importedCustom?.id != customPlugin.id)
+        #expect(importedRef?.pluginID == importedCustom?.id)
+        #expect(importedRef?.resolve(in: applied.urlTransforms)?.name == "Custom Rewriter")
+        #expect(applied.rules.first?.urlTransforms.last?.inlineTransform?.name == "Inline")
+    }
+
     @Test func applyingRegeneratesRuleAndConditionIdentities() {
         var config = Config()
         let duplicateID = UUID()

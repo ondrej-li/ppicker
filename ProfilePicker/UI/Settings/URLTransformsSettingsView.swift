@@ -19,8 +19,8 @@ struct URLTransformsSettingsView: View {
     var body: some View {
         GeometryReader { proxy in
             VStack(alignment: .leading, spacing: 12) {
-                Text("URL plugins run from top to bottom in a sandboxed JavaScript environment (no network or file access) "
-                     + "before rules are checked. Drag to reorder.")
+                Text("Checked plugins run globally from top to bottom in a sandboxed JavaScript environment (no network or file access) "
+                     + "before rules are checked. Unchecked plugins can still be attached to individual rules. Drag to reorder.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -183,14 +183,18 @@ struct URLTransformsSettingsView: View {
     }
 
     private func restoreBuiltIns() {
+        state.config.dismissedBuiltInTransforms.removeAll()
         let existing = Set(state.config.urlTransforms.compactMap(\.builtInID))
         for builtIn in URLTransform.defaults {
             guard let id = builtIn.builtInID, !existing.contains(id) else { continue }
-            state.config.urlTransforms.insert(builtIn, at: 0)
+            state.config.urlTransforms.append(builtIn)
         }
     }
 
     private func delete(_ id: URLTransform.ID) {
+        if let builtInID = transform(id)?.builtInID {
+            state.config.dismissedBuiltInTransforms.insert(builtInID)
+        }
         state.config.urlTransforms.removeAll { $0.id == id }
         if selection == id { selection = nil }
     }
@@ -267,7 +271,10 @@ struct URLTransformEditorView: View {
                             Button("Strip Tracking") {
                                 transform.script = URLTransform.stripTrackingScript
                             }
-                            Button("Unwrap Google redirect (/url?q=…)") {
+                            Button("Upgrade HTTP to HTTPS") {
+                                transform.script = URLTransform.httpToHTTPSScript
+                            }
+                            Button("Unwrap Redirects (Google, Outlook, Facebook, Slack)") {
                                 transform.script = URLTransform.unwrapRedirectTemplateScript
                             }
                             Button("Rewrite host (Reddit → old.reddit.com)") {

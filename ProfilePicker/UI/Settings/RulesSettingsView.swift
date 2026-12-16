@@ -252,29 +252,48 @@ struct RulesSettingsView: View {
     private var testResult: some View {
         let trimmed = testURL.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty, let url = URL(string: trimmed.contains("://") ? trimmed : "https://\(trimmed)") {
-            let transformed = URLTransformEngine.apply(
+            let globalTransformed = URLTransformEngine.apply(
                 state.config.urlTransforms,
                 to: url,
                 sourceBundleID: testSource
             )
             let decision = RuleEngine.decide(
-                url: transformed.url,
+                url: globalTransformed.url,
                 sourceBundleID: testSource,
                 config: state.config,
                 context: testContext
             )
+            let ruleTransformed: URLTransformEngine.PipelineResult? = decision.rule.flatMap { matched in
+                guard !matched.urlTransforms.isEmpty else { return nil }
+                return URLTransformEngine.applyRuleTransforms(
+                    matched.urlTransforms,
+                    library: state.config.urlTransforms,
+                    to: globalTransformed.url,
+                    sourceBundleID: testSource
+                )
+            }
+            let finalURL = ruleTransformed?.url ?? globalTransformed.url
+            let appliedNames = globalTransformed.appliedTransforms + (ruleTransformed?.appliedTransforms ?? [])
+            let firstError = globalTransformed.errors.first ?? ruleTransformed?.errors.first
+
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(state.describe(decision.action)).fontWeight(.medium)
                     Text(decision.rule.map { "(rule “\($0.name)”)" } ?? "(no rule matches)")
                         .foregroundStyle(.secondary)
                 }
-                if transformed.didChange {
-                    Text("URL rewritten by \(transformed.appliedTransforms.joined(separator: ", ")): \(transformed.url.absoluteString)")
+                if finalURL.absoluteString != url.absoluteString {
+                    Text("URL rewritten by \(appliedNames.joined(separator: " → ")): \(finalURL.absoluteString)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                }
+                if let firstError {
+                    Text("\(firstError.pluginName): \(firstError.message)")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(1)
                 }
             }
         } else {
@@ -308,7 +327,14 @@ struct RulesSettingsView: View {
             }
         }
         let when = conditions.isEmpty ? "No conditions (never matches)" : conditions.joined(separator: " and ")
-        return "\(when) → \(state.describe(rule.action))"
+        let mutatorNames = rule.urlTransforms.compactMap { item -> String? in
+            let name = item.resolve(in: state.config.urlTransforms)?.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (name?.isEmpty == false) ? name : nil
+        }
+        if mutatorNames.isEmpty {
+            return "\(when) → \(state.describe(rule.action))"
+        }
+        return "\(when) → [\(mutatorNames.joined(separator: ", "))] → \(state.describe(rule.action))"
     }
 
     private func addRule() {
@@ -328,6 +354,15 @@ struct RulesSettingsView: View {
         copy.name += " copy"
         copy.conditions = copy.conditions.map {
             Condition(field: $0.field, pattern: $0.pattern, schedule: $0.schedule, location: $0.location)
+        }
+        copy.urlTransforms = copy.urlTransforms.map { item in
+            var duplicated = item
+            duplicated.id = UUID()
+            if var inline = duplicated.inlineTransform {
+                inline.id = UUID()
+                duplicated.inlineTransform = inline
+            }
+            return duplicated
         }
         if let index = state.config.rules.firstIndex(where: { $0.id == rule.id }) {
             state.config.rules.insert(copy, at: index + 1)
@@ -366,11 +401,19 @@ private struct RuleRow: View {
 // MARK: - Editor
 
 struct RuleEditorView: View {
+    private struct InlineEditorTarget: Identifiable {
+        let id = UUID()
+        var ruleTransformID: RuleTransform.ID?
+        var transform: URLTransform
+        var isNew: Bool
+    }
+
     @State var rule: Rule
     let state: AppState
     let isNew: Bool
     let onSave: (Rule) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var inlineEditor: InlineEditorTarget?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -404,6 +447,52 @@ struct RuleEditorView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section {
+                    ForEach(Array(rule.urlTransforms.enumerated()), id: \.element.id) { index, item in
+                        ruleTransformRow(item, index: index)
+                    }
+
+                    HStack(spacing: 12) {
+                        Menu {
+                            ForEach(availableLibraryPlugins) { plugin in
+                                Button {
+                                    rule.urlTransforms.append(.plugin(plugin))
+                                } label: {
+                                    Text(plugin.isEnabled ? "\(plugin.name) (also global)" : plugin.name)
+                                }
+                            }
+                        } label: {
+                            Label("Add Plugin", systemImage: "wand.and.stars")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .disabled(availableLibraryPlugins.isEmpty)
+
+                        Button {
+                            inlineEditor = InlineEditorTarget(
+                                ruleTransformID: nil,
+                                transform: URLTransform(
+                                    name: "",
+                                    summary: "",
+                                    isEnabled: true,
+                                    script: URLTransform.starterTemplateScript
+                                ),
+                                isNew: true
+                            )
+                        } label: {
+                            Label("Add Custom JavaScript…", systemImage: "chevron.left.forwardslash.chevron.right")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                } header: {
+                    Text("URL mutators (when matched)")
+                } footer: {
+                    Text("Optional: transform the link only when this rule matches, in top-to-bottom order. "
+                         + "Library plugins attached here run for this rule even when disabled globally.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Then") {
                     ActionPicker(
                         title: "Open with",
@@ -433,7 +522,102 @@ struct RuleEditorView: View {
             }
             .padding()
         }
-        .frame(width: 600, height: 540)
+        .frame(width: 620, height: 580)
+        .sheet(item: $inlineEditor) { target in
+            URLTransformEditorView(transform: target.transform, isNew: target.isNew) { saved in
+                if let existingID = target.ruleTransformID,
+                   let idx = rule.urlTransforms.firstIndex(where: { $0.id == existingID }) {
+                    rule.urlTransforms[idx].inlineTransform = saved
+                } else {
+                    rule.urlTransforms.append(.inline(saved))
+                }
+            }
+        }
+    }
+
+    private var availableLibraryPlugins: [URLTransform] {
+        var result = state.config.urlTransforms
+        let presentBuiltIns = Set(result.compactMap(\.builtInID))
+        for builtIn in URLTransform.defaults {
+            if let id = builtIn.builtInID, !presentBuiltIns.contains(id) {
+                result.append(builtIn)
+            }
+        }
+        return result
+    }
+
+    private func ruleTransformRow(_ item: RuleTransform, index: Int) -> some View {
+        let resolved = item.resolve(in: state.config.urlTransforms)
+        return HStack(spacing: 8) {
+            Image(systemName: item.isInline ? "chevron.left.forwardslash.chevron.right" : "wand.and.stars")
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(resolved?.name.isEmpty == false ? resolved!.name : (resolved == nil ? "Missing plugin" : "Untitled plugin"))
+                        .foregroundStyle(resolved == nil ? .orange : .primary)
+                    Text(item.isInline ? "Custom JS" : "Plugin")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.quaternary, in: .capsule)
+                }
+                if let summary = resolved?.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if item.isInline, let inline = item.inlineTransform {
+                Button("Edit…") {
+                    inlineEditor = InlineEditorTarget(
+                        ruleTransformID: item.id,
+                        transform: inline,
+                        isNew: false
+                    )
+                }
+                .controlSize(.small)
+                .buttonStyle(.bordered)
+            }
+
+            if rule.urlTransforms.count > 1 {
+                Button {
+                    guard index > 0 else { return }
+                    rule.urlTransforms.swapAt(index, index - 1)
+                } label: {
+                    Image(systemName: "chevron.up")
+                }
+                .buttonStyle(.borderless)
+                .disabled(index == 0)
+                .help("Move up")
+
+                Button {
+                    guard index + 1 < rule.urlTransforms.count else { return }
+                    rule.urlTransforms.swapAt(index, index + 1)
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .buttonStyle(.borderless)
+                .disabled(index + 1 == rule.urlTransforms.count)
+                .help("Move down")
+            }
+
+            Button {
+                rule.urlTransforms.removeAll { $0.id == item.id }
+            } label: {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("Remove URL mutator")
+        }
+        .padding(.vertical, 2)
     }
 
     private var isValid: Bool {
